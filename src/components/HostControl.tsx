@@ -18,6 +18,7 @@ import {
   judgeBuzz,
   judgeDoublePortion,
   judgeLastTrumpet,
+  kickGhost,
   lockLastTrumpetAnswers,
   lockLastTrumpetWagers,
   openBuzzing,
@@ -47,6 +48,7 @@ interface HostControlProps {
 export function HostControl({ code, hostId, game, setData }: HostControlProps) {
   const [confirmEnd, setConfirmEnd] = useState(false);
   const [confirmLastTrumpet, setConfirmLastTrumpet] = useState(false);
+  const [kickError, setKickError] = useState('');
   const clue = game.public.currentClue;
   const buzz = game.public.buzz;
   const answer = clue ? game.hostOnly?.answers[clue.round][clue.cat][clue.row] : '';
@@ -65,6 +67,7 @@ export function HostControl({ code, hostId, game, setData }: HostControlProps) {
   const values = round === 'round1' ? game.public.round1Values : game.public.round2Values;
   const usedCount = Object.values(game.public.used ?? {}).filter(Boolean).length;
   const unusedCount = CATEGORY_COUNT * ROW_COUNT * 2 - usedCount;
+  const offlinePlayers = Object.entries(game.players ?? {}).filter(([, player]) => player && !player.connected);
 
   useEffect(() => {
     if (game.meta.phase === 'buzzOpen' && buzz) {
@@ -285,6 +288,40 @@ export function HostControl({ code, hostId, game, setData }: HostControlProps) {
               End game
             </Button>
           </div>
+        </section>
+      ) : null}
+
+      {offlinePlayers.length > 0 ? (
+        <section className="rounded-2xl border border-cream/15 bg-white/5 p-4">
+          <h4 className="mb-1 font-black text-gold">Offline contestants</h4>
+          <p className="mb-3 text-sm text-cream/70">
+            Remove a ghost if they rejoined from another device. Their name is then free to use.
+          </p>
+          <ul className="max-w-lg space-y-2">
+            {offlinePlayers.map(([uid, player]) => (
+              <li key={uid} className="flex items-center gap-3 text-sm">
+                <span className="min-w-0 flex-1 truncate font-bold">
+                  {player.name}
+                  {player.teamId && game.teams[player.teamId]?.name
+                    ? ` · ${game.teams[player.teamId].name}`
+                    : ''}
+                </span>
+                <Button
+                  variant="danger"
+                  className="shrink-0 px-3 py-1 text-sm"
+                  onClick={() => {
+                    setKickError('');
+                    void kickGhost(code, hostId, uid).catch((err) => {
+                      setKickError(err instanceof Error ? err.message : 'Could not remove that contestant.');
+                    });
+                  }}
+                >
+                  Remove
+                </Button>
+              </li>
+            ))}
+          </ul>
+          {kickError ? <p className="mt-3 text-sm text-red-200">{kickError}</p> : null}
         </section>
       ) : null}
 

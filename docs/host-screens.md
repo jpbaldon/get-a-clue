@@ -13,6 +13,7 @@ That includes:
 - The Last Trumpet answer before the host reveals a team
 - Which cells are Double Portion, until that cell is opened (then it is public)
 - Host judging controls (Correct / Incorrect / Reveal / Undo / Open buzzing / buzz-on-reveal / buzz-after-delay)
+- Host Remove for offline contestants (ghosts who left a device and may rejoin under a new name)
 - Host-only data from `hostOnly` (answers, Double Portion map)
 
 The board client must not fetch the question set from Firestore and must not subscribe to `hostOnly`. Use the public/player child listeners only (`meta`, `public`, `players`, `teams`). Opening a cell from the board may write via a host transaction; do not render unused Double Portion marks. After Reveal/skip, the board may render `public.revealedAnswer`. The host dismisses that view (Continue on the board, or Back to board on controls) to return to the grid.
