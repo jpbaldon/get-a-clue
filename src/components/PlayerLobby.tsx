@@ -3,7 +3,7 @@
 import { useState } from 'react';
 
 import { PLAYER_NAME_KEY } from '@/lib/constants';
-import { assignPlayerTeam, setPlayerName, teamsAreLocked } from '@/lib/game';
+import { assignPlayerTeam, playerNameTaken, setPlayerName, teamsAreLocked } from '@/lib/game';
 import type { PlayerGameView } from '@/lib/game';
 
 import { Button, TextField } from './ui';
@@ -36,6 +36,10 @@ export function PlayerLobby({ code, uid, game }: PlayerLobbyProps) {
     const trimmed = name.trim();
     if (!trimmed) {
       setError('Enter a name.');
+      return;
+    }
+    if (playerNameTaken(game.players, trimmed, uid)) {
+      setError('That name is already in this room.');
       return;
     }
     try {
