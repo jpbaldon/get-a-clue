@@ -28,6 +28,7 @@ export const DOUBLE_PORTION_ROUND2_COUNT = 2;
 export const HOST_DEVICE_STALE_MS = 25_000;
 export const HOST_DEVICE_HEARTBEAT_MS = 8_000;
 export const DEVICE_ID_STORAGE_KEY = 'get-a-clue-device-id';
+export const PLAYER_NAME_KEY = 'get-a-clue-player-name';
 
 export const STALE_MS = 24 * 60 * 60 * 1000;
 export const WAGER_FLOOR = 5;

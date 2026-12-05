@@ -2,8 +2,11 @@
 
 import { useState } from 'react';
 
-import { assignPlayerTeam, teamsAreLocked } from '@/lib/game';
+import { PLAYER_NAME_KEY } from '@/lib/constants';
+import { assignPlayerTeam, setPlayerName, teamsAreLocked } from '@/lib/game';
 import type { PlayerGameView } from '@/lib/game';
+
+import { Button, TextField } from './ui';
 
 interface PlayerLobbyProps {
   code: string;
@@ -17,6 +20,8 @@ export function PlayerLobby({ code, uid, game }: PlayerLobbyProps) {
   const ffa = game.meta?.mode === 'ffa';
   const canPickTeam = !ffa && !locked;
   const [error, setError] = useState('');
+  const [nameDraft, setNameDraft] = useState<string | undefined>(undefined);
+  const name = nameDraft ?? player?.name ?? '';
 
   const chooseTeam = async (teamId: string) => {
     try {
@@ -24,6 +29,22 @@ export function PlayerLobby({ code, uid, game }: PlayerLobbyProps) {
       await assignPlayerTeam(code, uid, teamId);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not join that team.');
+    }
+  };
+
+  const saveName = async () => {
+    const trimmed = name.trim();
+    if (!trimmed) {
+      setError('Enter a name.');
+      return;
+    }
+    try {
+      setError('');
+      await setPlayerName(code, uid, trimmed);
+      localStorage.setItem(PLAYER_NAME_KEY, trimmed);
+      setNameDraft(trimmed);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not update your name.');
     }
   };
 
@@ -39,6 +60,20 @@ export function PlayerLobby({ code, uid, game }: PlayerLobbyProps) {
               : 'The host has locked teams. Wait to be placed.'
             : 'Waiting for the host to start. Choose your team column.'}
       </p>
+      <div className="mb-6 flex flex-col gap-2 sm:flex-row">
+        <TextField
+          value={name}
+          onChange={(event) => setNameDraft(event.target.value)}
+          placeholder="Your name"
+          className="flex-1"
+        />
+        <Button
+          disabled={!name.trim() || name.trim() === player?.name}
+          onClick={() => void saveName()}
+        >
+          Update name
+        </Button>
+      </div>
       <div className="grid gap-3 md:grid-cols-3">
         {Object.entries(game.teams).map(([teamId, team]) => (
           <button

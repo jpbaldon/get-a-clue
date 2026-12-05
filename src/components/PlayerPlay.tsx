@@ -3,7 +3,16 @@
 import { useState } from 'react';
 
 import { DOUBLE_PORTION, LAST_TRUMPET, WAGER_FLOOR } from '@/lib/constants';
-import { buzz, setDoublePortionWager, submitLastTrumpetAnswer, submitLastTrumpetWager } from '@/lib/game';
+import {
+  buzz,
+  clueCategory,
+  doublePortionClueHidden,
+  formatMoney,
+  isPlacedWager,
+  setDoublePortionWager,
+  submitLastTrumpetAnswer,
+  submitLastTrumpetWager,
+} from '@/lib/game';
 import type { PlayerGameView } from '@/lib/game';
 
 import { BuzzOpensIn } from './BuzzOpensIn';
@@ -18,10 +27,13 @@ interface PlayerPlayProps {
 }
 
 export function PlayerPlay({ code, uid, game }: PlayerPlayProps) {
-  const [wager, setWager] = useState(0);
+  const [wagerInput, setWagerInput] = useState('');
   const [answer, setAnswer] = useState('');
   const [message, setMessage] = useState('');
   const clue = game.public?.currentClue;
+  const category = clueCategory(game.public, clue);
+  const wagerLocked = isPlacedWager(game.public?.doublePortionWager);
+  const awaitingDoublePortionWager = game.meta?.phase === 'doublePortion' && doublePortionClueHidden(clue);
   const player = game.players[uid];
   const team = player ? game.teams[player.teamId] : null;
   const isControl = game.public?.controlPlayerId === uid;
@@ -65,8 +77,9 @@ export function PlayerPlay({ code, uid, game }: PlayerPlayProps) {
       {clue ? (
         <section className="rounded-2xl border border-gold/30 bg-blue-950 p-6 text-center">
           <p className="mb-2 text-sm font-bold uppercase text-gold">
-            {clue.doublePortion ? DOUBLE_PORTION : `$${clue.value}`}
+            {clue.doublePortion ? DOUBLE_PORTION : formatMoney(clue.value, '')}
           </p>
+          {category ? <p className="mb-2 text-xl text-gold">{category}</p> : null}
 
           <BuzzOpensIn
             phase={game.meta?.phase}
@@ -92,36 +105,56 @@ export function PlayerPlay({ code, uid, game }: PlayerPlayProps) {
             </p>
           ) : null}
 
-          <h2 className="text-4xl font-black">{clue.text}</h2>
+          {awaitingDoublePortionWager ? (
+            <p className="text-lg text-cream/80">
+              {wagerLocked
+                ? 'Wager locked. The clue is coming up.'
+                : 'Lock a wager from the category. The clue is revealed after the wager is locked.'}
+            </p>
+          ) : (
+            <h2 className="text-4xl font-black">{clue.text}</h2>
+          )}
           {game.meta?.phase === 'answerRevealed' ? (
             <p className="mt-6 text-3xl font-black text-gold">{game.public?.revealedAnswer || ''}</p>
           ) : null}
 
           {game.meta?.phase === 'doublePortion' ? (
             <div className="mx-auto mt-6 max-w-md space-y-3">
-              <p className="text-lg text-cream/80">
-                {isControl
-                  ? 'Set your wager. Your teammates can see it and confer on the answer.'
-                  : `Waiting for ${game.players[game.public?.controlPlayerId ?? '']?.name ?? 'the controller'} to wager.`}
-              </p>
-              <p className="text-xl font-black text-gold">
-                Current wager: {game.public?.doublePortionWager === null ? 'not set' : `$${game.public?.doublePortionWager}`}
-              </p>
-              {isControl ? (
-                <div className="flex gap-2">
-                  <TextField
-                    type="number"
-                    min={WAGER_FLOOR}
-                    max={Math.max(team?.score ?? 0, clue.value)}
-                    value={wager}
-                    onChange={(event) => setWager(Number(event.target.value))}
-                    className="flex-1"
-                  />
-                  <Button onClick={() => void run(() => setDoublePortionWager(code, uid, wager))}>
-                    Set wager
-                  </Button>
-                </div>
-              ) : null}
+              {wagerLocked ? (
+                <p className="text-xl font-black text-gold">
+                  Locked wager: {formatMoney(game.public?.doublePortionWager)}
+                </p>
+              ) : (
+                <>
+                  <p className="text-lg text-cream/80">
+                    {isControl
+                      ? 'Set your wager before the clue is shown. Your teammates can see it.'
+                      : `Waiting for ${game.players[game.public?.controlPlayerId ?? '']?.name ?? 'the controller'} to wager.`}
+                  </p>
+                  <p className="text-xl font-black text-gold">
+                    Current wager: {formatMoney(game.public?.doublePortionWager, 'not set')}
+                  </p>
+                  {isControl ? (
+                    <div className="flex gap-2">
+                      <TextField
+                        type="number"
+                        min={WAGER_FLOOR}
+                        max={Math.max(team?.score ?? 0, clue.value ?? 0)}
+                        value={wagerInput}
+                        onChange={(event) => setWagerInput(event.target.value)}
+                        placeholder="Wager"
+                        className="flex-1"
+                      />
+                      <Button
+                        disabled={!wagerInput.trim()}
+                        onClick={() => void run(() => setDoublePortionWager(code, uid, Number(wagerInput)))}
+                      >
+                        Lock wager
+                      </Button>
+                    </div>
+                  ) : null}
+                </>
+              )}
             </div>
           ) : null}
         </section>
@@ -155,11 +188,11 @@ export function PlayerPlay({ code, uid, game }: PlayerPlayProps) {
                 type="number"
                 min={0}
                 max={team?.score ?? 0}
-                value={wager}
-                onChange={(event) => setWager(Number(event.target.value))}
+                value={wagerInput}
+                onChange={(event) => setWagerInput(event.target.value)}
                 className="w-full"
               />
-              <Button onClick={() => void run(() => submitLastTrumpetWager(code, uid, wager))}>
+              <Button onClick={() => void run(() => submitLastTrumpetWager(code, uid, Number(wagerInput)))}>
                 Submit wager
               </Button>
               {game.myLastTrumpet?.wagerBy ? (

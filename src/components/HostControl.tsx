@@ -3,13 +3,18 @@
 import { useEffect, useState } from 'react';
 
 import { useOpenBuzzingWhenDue } from '@/hooks/useOpenBuzzingWhenDue';
+import { useRevealDoublePortionClue } from '@/hooks/useRevealDoublePortionClue';
 import { CATEGORY_COUNT, DOUBLE_PORTION, LAST_TRUMPET, ROW_COUNT } from '@/lib/constants';
 import {
   acknowledgeBuzz,
   anotherRound,
   canStartLastTrumpet,
+  clueCategory,
   dismissRevealedClue,
+  doublePortionClueHidden,
   endGame,
+  formatMoney,
+  isPlacedWager,
   judgeBuzz,
   judgeDoublePortion,
   judgeLastTrumpet,
@@ -45,6 +50,13 @@ export function HostControl({ code, hostId, game, setData }: HostControlProps) {
   const clue = game.public.currentClue;
   const buzz = game.public.buzz;
   const answer = clue ? game.hostOnly?.answers[clue.round][clue.cat][clue.row] : '';
+  const hostClueText = clue
+    ? game.hostOnly?.clues?.[clue.round]?.[clue.cat]?.[clue.row]
+      || setData[clue.round].clues[clue.cat][clue.row]?.text
+      || clue.text
+    : '';
+  const category = clueCategory(game.public, clue);
+  const doublePortionReady = isPlacedWager(game.public.doublePortionWager) && Boolean(clue?.text);
   const revealed = game.meta.phase === 'answerRevealed';
   const activeTeamIds = Object.entries(game.teams).filter(([, team]) => team && Object.keys(team.memberUids ?? {}).length > 0);
   const everyTeamGuessed = activeTeamIds.every(([teamId]) => game.public.guessed?.[teamId]);
@@ -61,6 +73,13 @@ export function HostControl({ code, hostId, game, setData }: HostControlProps) {
   }, [buzz, code, game.meta.phase, hostId]);
 
   useOpenBuzzingWhenDue(code, hostId, game.meta.phase, game.public.buzzOpensAt);
+  useRevealDoublePortionClue(
+    code,
+    hostId,
+    game.meta.phase,
+    game.public.doublePortionWager,
+    clue,
+  );
 
   const cellOpened = (nextRound: RoundId, cat: number, row: number) => {
     void openCell(code, hostId, nextRound, cat, row, setData);
@@ -116,9 +135,15 @@ export function HostControl({ code, hostId, game, setData }: HostControlProps) {
       {clue ? (
         <section className="rounded-2xl border border-gold/30 bg-blue-950 p-6 text-center">
           <p className="mb-2 text-sm font-bold uppercase text-gold">
-            {clue.doublePortion ? DOUBLE_PORTION : `$${clue.value}`}
+            {clue.doublePortion ? DOUBLE_PORTION : formatMoney(clue.value, '')}
           </p>
-          <h2 className="mb-5 text-4xl font-black">{clue.text}</h2>
+          {category ? <p className="mb-2 text-lg text-gold">{category}</p> : null}
+          <h2 className="mb-5 text-4xl font-black">{hostClueText}</h2>
+          {game.meta.phase === 'doublePortion' && doublePortionClueHidden(clue) ? (
+            <p className="mb-4 text-sm text-cream/80">
+              Contestants see the category only. The clue is revealed after the wager locks.
+            </p>
+          ) : null}
           <p className="mb-5 rounded-xl bg-black/30 p-3 text-xl text-gold">
             Answer: {revealed ? game.public.revealedAnswer || answer : answer}
           </p>
@@ -154,14 +179,17 @@ export function HostControl({ code, hostId, game, setData }: HostControlProps) {
             {game.meta.phase === 'doublePortion' ? (
               <>
                 <p className="w-full text-lg text-cream/80">
-                  Wager: {game.public.doublePortionWager === null ? 'waiting' : `$${game.public.doublePortionWager}`}
+                  Wager: {formatMoney(game.public.doublePortionWager, 'waiting')}
                 </p>
-                <Button disabled={game.public.doublePortionWager === null} onClick={() => void judgeDoublePortion(code, hostId, true)}>
+                <Button
+                  disabled={!doublePortionReady}
+                  onClick={() => void judgeDoublePortion(code, hostId, true)}
+                >
                   Correct
                 </Button>
                 <Button
                   variant="danger"
-                  disabled={game.public.doublePortionWager === null}
+                  disabled={!doublePortionReady}
                   onClick={() => void judgeDoublePortion(code, hostId, false)}
                 >
                   Incorrect
@@ -237,7 +265,7 @@ export function HostControl({ code, hostId, game, setData }: HostControlProps) {
               <p className="text-xl">
                 {game.teams[game.public.revealQueue[game.public.revealIndex].teamId]?.name}
               </p>
-              <p>Wager: ${game.public.revealQueue[game.public.revealIndex].wager}</p>
+              <p>Wager: {formatMoney(game.public.revealQueue[game.public.revealIndex].wager, '$0')}</p>
               <p>Answer: {game.public.revealQueue[game.public.revealIndex].answer || '(blank)'}</p>
               <Button onClick={() => void judgeLastTrumpet(code, hostId, true)}>Correct</Button>
               <Button variant="danger" onClick={() => void judgeLastTrumpet(code, hostId, false)}>

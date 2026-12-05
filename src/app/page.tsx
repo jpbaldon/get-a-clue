@@ -6,26 +6,27 @@ import { useState } from 'react';
 import { SetupBanner } from '@/components/SetupBanner';
 import { Button, PageShell, TextField } from '@/components/ui';
 import { useAuth } from '@/hooks/useAuth';
-import { describeFirebaseError, firebaseConfigured, isIpHostname } from '@/lib/firebase';
+import { PLAYER_NAME_KEY } from '@/lib/constants';
+import { firebaseConfigured, isIpHostname } from '@/lib/firebase';
 
 export default function Home() {
   const router = useRouter();
-  const { user, loading, signInAsPlayer, signInWithGoogle, signOut } = useAuth();
+  const { user, loading, signInWithGoogle, signOut } = useAuth();
   const [code, setCode] = useState('');
   const [name, setName] = useState('');
   const [error, setError] = useState('');
   const configured = firebaseConfigured();
   const ipHost = typeof window !== 'undefined' && isIpHostname(window.location.hostname);
 
-  const join = async () => {
-    try {
-      setError('');
-      if (!user) await signInAsPlayer();
-      localStorage.setItem('get-a-clue-player-name', name.trim() || 'Contestant');
-      router.push(`/play/${code.trim().toUpperCase()}`);
-    } catch (err) {
-      setError(describeFirebaseError(err));
+  const join = () => {
+    const trimmedName = name.trim();
+    if (!trimmedName) {
+      setError('Enter a name before joining.');
+      return;
     }
+    setError('');
+    localStorage.setItem(PLAYER_NAME_KEY, trimmedName);
+    router.push(`/play/${code.trim().toUpperCase()}`);
   };
 
   return (
@@ -76,8 +77,8 @@ export default function Home() {
               className="w-full text-center text-3xl font-black tracking-widest"
             />
             <Button
-              disabled={!configured || code.trim().length !== 6}
-              onClick={() => void join()}
+              disabled={!configured || !name.trim() || code.trim().length !== 6}
+              onClick={join}
               className="w-full"
             >
               Join

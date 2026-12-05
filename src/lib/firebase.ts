@@ -21,13 +21,19 @@ export function isIpHostname(hostname = ''): boolean {
   return /^\d{1,3}(?:\.\d{1,3}){3}$/.test(hostname);
 }
 
+export function isPermissionDenied(err: unknown): boolean {
+  const code = typeof err === 'object' && err && 'code' in err ? String(err.code) : '';
+  const message = err instanceof Error ? err.message : String(err);
+  return /permission_denied|permission-denied|permission denied/i.test(`${code} ${message}`);
+}
+
 export function describeFirebaseError(err: unknown): string {
   const code = typeof err === 'object' && err && 'code' in err ? String(err.code) : '';
   const message = err instanceof Error ? err.message : 'Something went wrong.';
   if (code === 'auth/unauthorized-domain' || /unauthorized.domain/i.test(message)) {
     return 'Firebase Auth does not allow this address. Sign-in will not work on a 192.168.x.x URL. Use localhost on this computer, or a named host such as a Vercel URL after you add it under Authentication → Settings → Authorized domains.';
   }
-  if (/permission_denied|permission denied/i.test(message)) {
+  if (isPermissionDenied(err)) {
     return 'Permission denied. If you are joining a room, refresh and try again. Hosts must be signed in with Google.';
   }
   return message;

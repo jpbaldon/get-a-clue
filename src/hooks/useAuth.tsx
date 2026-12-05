@@ -43,7 +43,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         await signInWithPopup(getFirebaseAuth(), new GoogleAuthProvider());
       },
       signInAsPlayer: async () => {
-        await signInAnonymously(getFirebaseAuth());
+        const auth = getFirebaseAuth();
+        if (auth.currentUser?.isAnonymous) return;
+        if (auth.currentUser) await firebaseSignOut(auth);
+        await signInAnonymously(auth);
       },
       signOut: async () => {
         await firebaseSignOut(getFirebaseAuth());

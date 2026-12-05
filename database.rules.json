@@ -15,7 +15,7 @@
             ".write": "auth != null && (root.child('games/' + $code + '/meta/hostId').val() === auth.uid || (root.child('games/' + $code + '/meta/phase').val() === 'buzzOpen' && !data.exists() && newData.exists() && newData.child('playerId').val() === auth.uid && root.child('games/' + $code + '/players/' + auth.uid + '/teamId').val() === newData.child('teamId').val()))"
           },
           "doublePortionWager": {
-            ".write": "auth != null && (root.child('games/' + $code + '/public/controlPlayerId').val() === auth.uid || root.child('games/' + $code + '/meta/hostId').val() === auth.uid)"
+            ".write": "auth != null && (root.child('games/' + $code + '/meta/hostId').val() === auth.uid || (root.child('games/' + $code + '/public/controlPlayerId').val() === auth.uid && root.child('games/' + $code + '/meta/phase').val() === 'doublePortion' && !data.exists() && newData.isNumber()))"
           }
         },
         "players": {

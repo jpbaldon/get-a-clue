@@ -1,8 +1,17 @@
 'use client';
 
 import { useOpenBuzzingWhenDue } from '@/hooks/useOpenBuzzingWhenDue';
+import { useRevealDoublePortionClue } from '@/hooks/useRevealDoublePortionClue';
 import { DOUBLE_PORTION, LAST_TRUMPET, ROUND1_LABEL, ROUND2_LABEL } from '@/lib/constants';
-import { dismissRevealedClue, isLastTrumpetPhase, openCell, type BoardGameView } from '@/lib/game';
+import {
+  clueCategory,
+  dismissRevealedClue,
+  doublePortionClueHidden,
+  formatMoney,
+  isLastTrumpetPhase,
+  openCell,
+  type BoardGameView,
+} from '@/lib/game';
 import type { RoundId } from '@/lib/types';
 
 import { Board } from './Board';
@@ -32,6 +41,9 @@ export function HostBoard({ code, hostId, game }: HostBoardProps) {
   const joinUrl = origin ? `${origin}/play/${code}` : '';
 
   useOpenBuzzingWhenDue(code, hostId, phase, game.public?.buzzOpensAt);
+  useRevealDoublePortionClue(code, hostId, phase, game.public?.doublePortionWager, clue);
+  const awaitingDoublePortionWager = phase === 'doublePortion' && doublePortionClueHidden(clue);
+  const category = clueCategory(game.public, clue);
 
   const cellOpened = (nextRound: RoundId, cat: number, row: number) => {
     void openCell(code, hostId, nextRound, cat, row);
@@ -83,9 +95,16 @@ export function HostBoard({ code, hostId, game }: HostBoardProps) {
       {clue && phase !== 'board' && !isLastTrumpetPhase(phase) && phase !== 'ended' ? (
         <section className="flex min-h-0 flex-1 flex-col items-center justify-center rounded-2xl border border-gold/30 bg-blue-950 p-6 text-center">
           <p className="mb-3 text-3xl font-black uppercase tracking-widest text-gold">
-            {clue.doublePortion ? DOUBLE_PORTION : `$${clue.value}`}
+            {clue.doublePortion ? DOUBLE_PORTION : formatMoney(clue.value, '')}
           </p>
-          <h2 className="max-w-5xl text-[clamp(1.5rem,4.5vw,4rem)] font-black leading-tight">{clue.text}</h2>
+          {category ? <p className="mb-3 text-xl text-gold">{category}</p> : null}
+          {awaitingDoublePortionWager ? (
+            <h2 className="max-w-5xl text-[clamp(1.5rem,4.5vw,4rem)] font-black leading-tight">
+              Write your wager
+            </h2>
+          ) : (
+            <h2 className="max-w-5xl text-[clamp(1.5rem,4.5vw,4rem)] font-black leading-tight">{clue.text}</h2>
+          )}
           {phase === 'answerRevealed' ? (
             <p className="mt-6 max-w-5xl text-[clamp(1.5rem,4vw,3.5rem)] font-black leading-tight text-gold">
               {game.public?.revealedAnswer || ''}
@@ -141,7 +160,7 @@ export function HostBoard({ code, hostId, game }: HostBoardProps) {
           {game.public?.revealQueue?.[game.public.revealIndex] ? (
             <div className="space-y-3 text-2xl">
               <p>{game.teams[game.public.revealQueue[game.public.revealIndex].teamId]?.name}</p>
-              <p>Wager: ${game.public.revealQueue[game.public.revealIndex].wager}</p>
+              <p>Wager: {formatMoney(game.public.revealQueue[game.public.revealIndex].wager, '$0')}</p>
               <p>Answer: {game.public.revealQueue[game.public.revealIndex].answer || '(blank)'}</p>
             </div>
           ) : (

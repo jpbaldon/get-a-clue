@@ -36,7 +36,7 @@ Contestants wager from the **category only**. Do not put `public.lastTrumpetClue
 
 ## Double Portion
 
-Hosts do not choose Double Portion cells in the set editor. At game start (and Play again), pick **1** Round 1 cell and **2** Round 2 cells at random. Store the map only under `hostOnly`. Reveal on `public.currentClue.doublePortion` when that cell is opened, same moment players see it.
+Hosts do not choose Double Portion cells in the set editor. At game start (and Play again), pick **1** Round 1 cell and **2** Round 2 cells at random. Store the map only under `hostOnly`. When that cell is opened, the board and players may see that it is Double Portion and the **category**, but `public.currentClue.text` stays empty until the controlling player locks a wager. Then the host copies the clue onto `public` so contestants see it. Do not render the clue on the board before that. The host control screen may show the clue the whole time.
 
 ## Board layout
 

@@ -36,7 +36,7 @@ import {
   TEAM_COLORS,
   WAGER_FLOOR,
 } from './constants';
-import { getFirebaseAuth, getRtdb } from './firebase';
+import { getFirebaseAuth, getRtdb, isPermissionDenied } from './firebase';
 import { setComplete } from './question-set';
 import { markSetCluesDisplayed } from './sets-api';
 import type {
@@ -138,6 +138,28 @@ function teamSize(team: Team | null | undefined): number {
 
 export function teamsAreLocked(meta: Pick<GameMeta, 'teamsLocked'> | null | undefined): boolean {
   return meta?.teamsLocked === true;
+}
+
+/** RTDB omits null, so an unplaced Double Portion wager arrives as undefined, not null. */
+export function isPlacedWager(wager: number | null | undefined): wager is number {
+  return typeof wager === 'number' && Number.isFinite(wager);
+}
+
+export function formatMoney(amount: number | null | undefined, empty = 'not set'): string {
+  return isPlacedWager(amount) ? `$${amount}` : empty;
+}
+
+export function clueCategory(
+  gamePublic: Pick<GamePublic, 'round1Categories' | 'round2Categories'> | null | undefined,
+  clue: Pick<PublicClue, 'round' | 'cat'> | null | undefined,
+): string {
+  if (!gamePublic || !clue) return '';
+  const categories = clue.round === 'round1' ? gamePublic.round1Categories : gamePublic.round2Categories;
+  return categories?.[clue.cat] ?? '';
+}
+
+export function doublePortionClueHidden(clue: Pick<PublicClue, 'doublePortion' | 'text'> | null | undefined): boolean {
+  return Boolean(clue?.doublePortion) && !clue?.text;
 }
 
 function occupiedTeams(teams: Record<string, Team> | null | undefined): [string, Team][] {
@@ -928,6 +950,19 @@ export async function assignPlayerTeam(code: string, uid: string, teamId: string
   }
 }
 
+export async function setPlayerName(code: string, uid: string, name: string): Promise<void> {
+  const [meta, player] = await Promise.all([
+    readGameChild<GameMeta>(code, 'meta'),
+    readGameChild<Player>(code, `players/${uid}`),
+  ]);
+  if (!meta) throw new Error('Room not found.');
+  if (!player) throw new Error('Player not found.');
+  if (meta.phase !== 'lobby') throw new Error('Names freeze after the game starts.');
+  const nextName = name.trim();
+  if (!nextName) throw new Error('Enter a name.');
+  await update(ref(getRtdb(), gamePath(code, `players/${uid}`)), { name: nextName });
+}
+
 export async function autoBalanceTeams(code: string, hostId: string): Promise<void> {
   await runTransaction(ref(getRtdb(), gamePath(code)), (game: GameState | null) => {
     if (!game) throw new Error('Room not found.');
@@ -1019,7 +1054,7 @@ export async function openCell(
       round,
       cat,
       row,
-      text,
+      text: isDoublePortion ? '' : text,
       value,
       doublePortion: isDoublePortion,
     };
@@ -1153,6 +1188,10 @@ export async function revealSkip(code: string, hostId: string): Promise<void> {
     const clue = currentClue(game);
     if (game.meta.phase === 'answerRevealed') return game;
     game.undo = snapshotWith(game, 'revealSkip');
+    if (clue.doublePortion && !clue.text) {
+      const hiddenText = game.hostOnly?.clues?.[clue.round]?.[clue.cat]?.[clue.row] ?? '';
+      if (hiddenText) game.public.currentClue = { ...clue, text: hiddenText };
+    }
     game.public.used = { ...(game.public.used ?? {}), [cellKey(clue.round, clue.cat, clue.row)]: true };
     game.public.revealedAnswer = currentAnswer(game, clue);
     game.public.buzz = null;
@@ -1223,6 +1262,9 @@ export async function setDoublePortionWager(code: string, uid: string, wager: nu
   if (uid !== gamePublic.controlPlayerId && uid !== meta.hostId) {
     throw new Error('Only the controlling player can wager.');
   }
+  if (isPlacedWager(gamePublic.doublePortionWager)) {
+    throw new Error('The wager is locked.');
+  }
 
   const controlPlayer = await readPlayer(code, gamePublic.controlPlayerId);
   if (!controlPlayer.teamId) throw new Error('Player is not on a team.');
@@ -1230,10 +1272,35 @@ export async function setDoublePortionWager(code: string, uid: string, wager: nu
   if (!team) throw new Error('Team not found.');
 
   const maxWager = Math.max(team.score, getHighestFaceValue(meta.round));
-  await set(
-    ref(getRtdb(), gamePath(code, 'public/doublePortionWager')),
-    clamp(Math.floor(wager), WAGER_FLOOR, maxWager),
-  );
+  try {
+    await set(
+      ref(getRtdb(), gamePath(code, 'public/doublePortionWager')),
+      clamp(Math.floor(wager), WAGER_FLOOR, maxWager),
+    );
+  } catch (err) {
+    if (isPermissionDenied(err)) throw new Error('The wager is locked.');
+    throw err;
+  }
+}
+
+export async function revealDoublePortionClue(code: string, hostId: string): Promise<void> {
+  let revealed = false;
+  await runTransaction(ref(getRtdb(), gamePath(code)), (game: GameState | null) => {
+    revealed = false;
+    if (!game) throw new Error('Room not found.');
+    assertHost(game, hostId);
+    if (game.meta.phase !== 'doublePortion') return game;
+    if (!isPlacedWager(game.public.doublePortionWager)) return game;
+    const clue = game.public.currentClue;
+    if (!clue?.doublePortion || clue.text) return game;
+    const text = game.hostOnly?.clues?.[clue.round]?.[clue.cat]?.[clue.row] ?? '';
+    if (!text) throw new Error('The Double Portion clue is missing.');
+    game.public.currentClue = { ...clue, text };
+    game.meta.updatedAt = now();
+    revealed = true;
+    return game;
+  });
+  if (revealed) await clearConfer(code);
 }
 
 export async function judgeDoublePortion(code: string, hostId: string, correct: boolean): Promise<void> {
@@ -1242,7 +1309,8 @@ export async function judgeDoublePortion(code: string, hostId: string, correct: 
     assertHost(game, hostId);
     const clue = currentClue(game);
     const wager = game.public.doublePortionWager;
-    if (!wager) throw new Error('Set a wager before judging.');
+    if (!isPlacedWager(wager)) throw new Error('Set a wager before judging.');
+    if (!clue.text) throw new Error('Wait for the clue to be revealed.');
     const teamId = getPlayerTeam(game, game.public.controlPlayerId);
     game.undo = snapshotWith(game, 'doublePortion');
     game.teams[teamId].score += correct ? wager : -wager;
@@ -1284,26 +1352,46 @@ export async function undoLast(code: string, hostId: string): Promise<void> {
   });
 }
 
+async function writeConferral(code: string, uid: string, action: () => Promise<void>): Promise<void> {
+  const meta = await readGameChild<GameMeta>(code, 'meta');
+  if (meta?.hostId === uid) {
+    throw new Error(
+      'This device is signed in as the host, so team conferral is blocked. Open the join link in a fresh browser (or sign out first) and join as a player.',
+    );
+  }
+  try {
+    await action();
+  } catch (err) {
+    if (isPermissionDenied(err)) {
+      throw new Error(
+        'Could not update team conferral. If this device was used to host, sign out and join again as a player.',
+      );
+    }
+    throw err;
+  }
+}
+
 export async function proposeAnswer(code: string, uid: string, text: string): Promise<void> {
   const teamId = await readPlayerTeamId(code, uid);
   await assertConferralOpen(code, teamId);
-  await set(ref(getRtdb(), conferRoot(code, `${teamId}/${uid}`)), {
-    text,
-    voteUids: {},
-  });
+  await writeConferral(code, uid, () =>
+    set(ref(getRtdb(), conferRoot(code, `${teamId}/${uid}`)), { text }),
+  );
 }
 
 export async function unproposeAnswer(code: string, uid: string): Promise<void> {
   const teamId = await readPlayerTeamId(code, uid);
   await assertConferralOpen(code, teamId);
-  await remove(ref(getRtdb(), conferRoot(code, `${teamId}/${uid}`)));
+  await writeConferral(code, uid, () => remove(ref(getRtdb(), conferRoot(code, `${teamId}/${uid}`))));
 }
 
 export async function upvoteProposal(code: string, uid: string, proposalUid: string): Promise<void> {
   if (uid === proposalUid) throw new Error('You cannot upvote your own proposal.');
   const teamId = await readPlayerTeamId(code, uid);
   await assertConferralOpen(code, teamId);
-  await set(ref(getRtdb(), conferRoot(code, `${teamId}/${proposalUid}/voteUids/${uid}`)), true);
+  await writeConferral(code, uid, () =>
+    set(ref(getRtdb(), conferRoot(code, `${teamId}/${proposalUid}/voteUids/${uid}`)), true),
+  );
 }
 
 export async function startLastTrumpet(
