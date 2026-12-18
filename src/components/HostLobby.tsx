@@ -3,7 +3,7 @@
 import { useState } from 'react';
 
 import { MAX_PLAYERS_TEAMS, MAX_TEAM_NAME_LENGTH, MIN_PLAYERS } from '@/lib/constants';
-import { assignPlayerTeam, autoBalanceTeams, hostDevicesReady, setBuzzOnDelay, setBuzzOnReveal, setLobbyMode, setMaxPlayers, setTeamName, setTeamsLocked, startGame, teamsAreLocked } from '@/lib/game';
+import { assignPlayerTeam, autoBalanceTeams, hostDevicesReady, kickGhost, setBuzzOnDelay, setBuzzOnReveal, setLobbyMode, setMaxPlayers, setTeamName, setTeamsLocked, startGame, teamsAreLocked } from '@/lib/game';
 import type { GameMode, GameState } from '@/lib/types';
 
 import { BuzzRevealSettings } from './BuzzRevealSettings';
@@ -149,21 +149,26 @@ export function HostLobby({ code, hostId, game }: HostLobbyProps) {
         </div>
       ) : null}
 
-      {players.length > 0 && game.meta.mode === 'teams' ? (
+      {players.length > 0 ? (
         <div className="rounded-2xl border border-cream/15 bg-white/5 p-4">
-          <h4 className="mb-1 font-black text-gold">Move players</h4>
-          {teamsAreLocked(game.meta) ? (
-            <p className="mb-3 text-sm text-cream/70">
-              Teams are locked. Contestants cannot switch. You can still move them.
-            </p>
-          ) : (
-            <p className="mb-3 text-sm text-cream/70">Contestants can still pick a team until you lock them.</p>
-          )}
-          <ul className="max-w-md space-y-2">
+          <h4 className="mb-1 font-black text-gold">Contestants</h4>
+          <p className="mb-3 text-sm text-cream/70">
+            {game.meta.mode === 'teams'
+              ? teamsAreLocked(game.meta)
+                ? 'Teams are locked. Contestants cannot switch. You can still move them.'
+                : 'Contestants can still pick a team until you lock them.'
+              : 'Each contestant plays solo.'}
+            {' '}
+            Remove a contestant to free their name if they left and will rejoin from another device.
+          </p>
+          <ul className="max-w-lg space-y-2">
             {players.map(([uid, player]) => (
-              <li key={uid}>
-                <label className="flex items-center gap-3 text-sm">
-                  <span className="w-36 shrink-0 truncate font-bold">{player.name}</span>
+              <li key={uid} className="flex flex-wrap items-center gap-3 text-sm">
+                <span className="w-36 shrink-0 truncate font-bold">
+                  {player.name}
+                  {player.connected ? '' : ' (offline)'}
+                </span>
+                {game.meta.mode === 'teams' ? (
                   <select
                     value={player.teamId}
                     onChange={(event) => void run(() => assignPlayerTeam(code, uid, event.target.value))}
@@ -180,10 +185,20 @@ export function HostLobby({ code, hostId, game }: HostLobbyProps) {
                       </option>
                     ))}
                   </select>
-                </label>
+                ) : (
+                  <span className="min-w-0 flex-1 text-cream/70">Free-for-all</span>
+                )}
+                <Button
+                  variant="danger"
+                  className="shrink-0 px-3 py-1 text-sm"
+                  onClick={() => void run(() => kickGhost(code, hostId, uid))}
+                >
+                  Remove
+                </Button>
               </li>
             ))}
           </ul>
+          {error ? <p className="mt-3 text-red-200">{error}</p> : null}
         </div>
       ) : null}
     </section>

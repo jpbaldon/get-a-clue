@@ -1,6 +1,7 @@
 import {
   DataSnapshot,
   get,
+  onDisconnect,
   onValue,
   ref,
   remove,
@@ -138,6 +139,22 @@ function teamSize(team: Team | null | undefined): number {
 
 export function teamsAreLocked(meta: Pick<GameMeta, 'teamsLocked'> | null | undefined): boolean {
   return meta?.teamsLocked === true;
+}
+
+function playerNameKey(name: string): string {
+  return name.trim().toLowerCase();
+}
+
+export function playerNameTaken(
+  players: Record<string, Player> | null | undefined,
+  name: string,
+  exceptUid = '',
+): boolean {
+  const needle = playerNameKey(name);
+  if (!needle) return false;
+  return Object.entries(players ?? {}).some(
+    ([uid, player]) => Boolean(player) && uid !== exceptUid && playerNameKey(player.name) === needle,
+  );
 }
 
 /** RTDB omits null, so an unplaced Double Portion wager arrives as undefined, not null. */
@@ -718,6 +735,10 @@ export async function joinGame(code: string, uid: string, name: string): Promise
   }
 
   const playerName = name.trim() || 'Contestant';
+  const nameIsChanging = !alreadyJoined || meta.phase === 'lobby';
+  if (nameIsChanging && playerNameTaken(currentPlayers, playerName, uid)) {
+    throw new Error('That name is already in this room.');
+  }
 
   if (alreadyJoined) {
     const existing = currentPlayers[uid];
@@ -739,10 +760,11 @@ export async function joinGame(code: string, uid: string, name: string): Promise
         teamId,
         connected: true,
       });
+      await setPlayerConnected(code, uid, true);
       return;
     }
 
-    await set(ref(getRtdb(), gamePath(code, `players/${uid}/connected`)), true);
+    await setPlayerConnected(code, uid, true);
     return;
   }
 
@@ -767,6 +789,7 @@ export async function joinGame(code: string, uid: string, name: string): Promise
     if (teamId && meta.mode !== 'ffa') {
       await set(ref(getRtdb(), gamePath(code, `teams/${teamId}/memberUids/${uid}`)), true);
     }
+    await setPlayerConnected(code, uid, true);
     return;
   }
 
@@ -783,6 +806,7 @@ export async function joinGame(code: string, uid: string, name: string): Promise
       teamId,
       connected: true,
     });
+    await setPlayerConnected(code, uid, true);
     return;
   }
 
@@ -797,10 +821,26 @@ export async function joinGame(code: string, uid: string, name: string): Promise
     connected: true,
   });
   await set(ref(getRtdb(), gamePath(code, `teams/${teamId}/memberUids/${uid}`)), true);
+  await setPlayerConnected(code, uid, true);
 }
 
 export async function setPlayerConnected(code: string, uid: string, connected: boolean): Promise<void> {
-  await set(ref(getRtdb(), gamePath(code, `players/${uid}/connected`)), connected);
+  const connectedRef = ref(getRtdb(), gamePath(code, `players/${uid}/connected`));
+  if (connected) {
+    await set(connectedRef, true);
+    try {
+      await onDisconnect(connectedRef).set(false);
+    } catch {
+      // Join still succeeds if this browser cannot register a disconnect hook.
+    }
+    return;
+  }
+  try {
+    await onDisconnect(connectedRef).cancel();
+  } catch {
+    // The player may never have registered onDisconnect.
+  }
+  await set(connectedRef, false);
 }
 
 export async function setLobbyMode(
@@ -960,7 +1000,56 @@ export async function setPlayerName(code: string, uid: string, name: string): Pr
   if (meta.phase !== 'lobby') throw new Error('Names freeze after the game starts.');
   const nextName = name.trim();
   if (!nextName) throw new Error('Enter a name.');
+  const players = await readGameChild<Record<string, Player>>(code, 'players');
+  if (playerNameTaken(players, nextName, uid)) {
+    throw new Error('That name is already in this room.');
+  }
   await update(ref(getRtdb(), gamePath(code, `players/${uid}`)), { name: nextName });
+}
+
+export async function kickGhost(code: string, hostId: string, uid: string): Promise<void> {
+  const game = await readGame(code);
+  if (!game) throw new Error('Room not found.');
+  assertHost(game, hostId);
+  const player = game.players?.[uid];
+  if (!player) throw new Error('Player not found.');
+  if (player.connected && game.meta.phase !== 'lobby') {
+    throw new Error('That contestant is still in the room.');
+  }
+
+  const teamId = player.teamId ?? '';
+  const remainingPlayers = { ...(game.players ?? {}) };
+  delete remainingPlayers[uid];
+
+  const updates: Record<string, unknown> = {
+    [`players/${uid}`]: null,
+    'meta/updatedAt': now(),
+  };
+
+  if (teamId && game.teams?.[teamId]) {
+    const remainingMembers = Object.keys(game.teams[teamId].memberUids ?? {}).filter((id) => id !== uid);
+    if (game.meta.mode === 'ffa' && remainingMembers.length === 0) {
+      updates[`teams/${teamId}`] = null;
+    } else {
+      updates[`teams/${teamId}/memberUids/${uid}`] = null;
+    }
+  }
+
+  if (game.public?.controlPlayerId === uid) {
+    const teammates = Object.entries(remainingPlayers)
+      .filter(([, other]) => other?.connected && other.teamId === teamId)
+      .map(([id]) => id);
+    updates['public/controlPlayerId'] = teammates.length
+      ? randomItem(teammates)
+      : pickRoundOneControl({ ...game, players: remainingPlayers });
+  }
+
+  if (game.public?.buzz?.playerId === uid) {
+    updates['public/buzz'] = null;
+    if (game.meta.phase === 'answering') updates['meta/phase'] = 'buzzOpen';
+  }
+
+  await update(ref(getRtdb(), gamePath(code)), updates);
 }
 
 export async function autoBalanceTeams(code: string, hostId: string): Promise<void> {
