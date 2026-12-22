@@ -11,7 +11,6 @@ import {
   canStartLastTrumpet,
   clueCategory,
   dismissRevealedClue,
-  doublePortionClueHidden,
   endGame,
   formatMoney,
   isPlacedWager,
@@ -49,8 +48,12 @@ export function HostControl({ code, hostId, game, setData }: HostControlProps) {
   const [confirmLastTrumpet, setConfirmLastTrumpet] = useState(false);
   const clue = game.public.currentClue;
   const buzz = game.public.buzz;
-  const answer = clue ? game.hostOnly?.answers[clue.round][clue.cat][clue.row] : '';
-  const hostClueText = clue
+  const awaitingDoublePortionWager =
+    game.meta.phase === 'doublePortion' && !isPlacedWager(game.public.doublePortionWager);
+  const answer = clue && !awaitingDoublePortionWager
+    ? game.hostOnly?.answers[clue.round][clue.cat][clue.row]
+    : '';
+  const hostClueText = clue && !awaitingDoublePortionWager
     ? game.hostOnly?.clues?.[clue.round]?.[clue.cat]?.[clue.row]
       || setData[clue.round].clues[clue.cat][clue.row]?.text
       || clue.text
@@ -138,15 +141,21 @@ export function HostControl({ code, hostId, game, setData }: HostControlProps) {
             {clue.doublePortion ? DOUBLE_PORTION : formatMoney(clue.value, '')}
           </p>
           {category ? <p className="mb-2 text-lg text-gold">{category}</p> : null}
-          <h2 className="mb-5 text-4xl font-black">{hostClueText}</h2>
-          {game.meta.phase === 'doublePortion' && doublePortionClueHidden(clue) ? (
-            <p className="mb-4 text-sm text-cream/80">
-              Contestants see the category only. The clue is revealed after the wager locks.
+          {awaitingDoublePortionWager ? (
+            <>
+              <h2 className="mb-5 text-4xl font-black">Waiting for wager</h2>
+              <p className="mb-4 text-sm text-cream/80">
+                The clue stays hidden until the wager locks.
+              </p>
+            </>
+          ) : (
+            <h2 className="mb-5 text-4xl font-black">{hostClueText}</h2>
+          )}
+          {awaitingDoublePortionWager ? null : (
+            <p className="mb-5 rounded-xl bg-black/30 p-3 text-xl text-gold">
+              Answer: {revealed ? game.public.revealedAnswer || answer : answer}
             </p>
-          ) : null}
-          <p className="mb-5 rounded-xl bg-black/30 p-3 text-xl text-gold">
-            Answer: {revealed ? game.public.revealedAnswer || answer : answer}
-          </p>
+          )}
           <div className="flex flex-wrap justify-center gap-2">
             {revealed ? (
               <>
