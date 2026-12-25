@@ -12,6 +12,7 @@ import {
 
 import {
   CATEGORY_COUNT,
+  DEFAULT_BUZZ_COOLDOWN_SECONDS,
   DEFAULT_BUZZ_DELAY_SECONDS,
   DEFAULT_MAX_PLAYERS,
   DEFAULT_TEAM_COUNT,
@@ -19,12 +20,14 @@ import {
   DOUBLE_PORTION_ROUND1_COUNT,
   DOUBLE_PORTION_ROUND2_COUNT,
   HOST_DEVICE_STALE_MS,
+  MAX_BUZZ_COOLDOWN_SECONDS,
   MAX_BUZZ_DELAY_SECONDS,
   MAX_PLAYERS_FFA,
   MAX_PLAYERS_TEAMS,
   LAST_TRUMPET_DISPLAYED_KEY,
   MAX_TEAM_NAME_LENGTH,
   MAX_TEAMS,
+  MIN_BUZZ_COOLDOWN_SECONDS,
   MIN_BUZZ_DELAY_SECONDS,
   MIN_PLAYERS,
   MIN_TEAMS,
@@ -92,10 +95,21 @@ function clamp(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, value));
 }
 
+/** Team scores never drop below 0. */
+function applyScore(score: number, delta: number): number {
+  return Math.max(0, score + delta);
+}
+
 export function clampBuzzDelaySeconds(value: unknown): number {
   const parsed = Math.trunc(Number(value));
   if (!Number.isFinite(parsed)) return DEFAULT_BUZZ_DELAY_SECONDS;
   return clamp(parsed, MIN_BUZZ_DELAY_SECONDS, MAX_BUZZ_DELAY_SECONDS);
+}
+
+export function clampBuzzCooldownSeconds(value: unknown): number {
+  const parsed = Math.trunc(Number(value));
+  if (!Number.isFinite(parsed)) return DEFAULT_BUZZ_COOLDOWN_SECONDS;
+  return clamp(parsed, MIN_BUZZ_COOLDOWN_SECONDS, MAX_BUZZ_COOLDOWN_SECONDS);
 }
 
 export function generateRoomCode(): string {
@@ -692,6 +706,7 @@ export async function createGame(hostId: string, setData: QuestionSet, options: 
       buzzOnReveal: false,
       buzzOnDelay: false,
       buzzDelaySeconds: DEFAULT_BUZZ_DELAY_SECONDS,
+      buzzCooldownSeconds: DEFAULT_BUZZ_COOLDOWN_SECONDS,
       teamsLocked: false,
       updatedAt: createdAt,
       createdAt,
@@ -927,6 +942,16 @@ export async function setBuzzOnDelay(code: string, hostId: string, enabled: bool
     game.meta.buzzOnDelay = enabled;
     game.meta.buzzDelaySeconds = clampBuzzDelaySeconds(seconds ?? game.meta.buzzDelaySeconds);
     if (enabled) game.meta.buzzOnReveal = false;
+    game.meta.updatedAt = now();
+    return game;
+  });
+}
+
+export async function setBuzzCooldownSeconds(code: string, hostId: string, seconds: number): Promise<void> {
+  await runTransaction(ref(getRtdb(), gamePath(code)), (game: GameState | null) => {
+    if (!game) throw new Error('Room not found.');
+    assertHost(game, hostId);
+    game.meta.buzzCooldownSeconds = clampBuzzCooldownSeconds(seconds);
     game.meta.updatedAt = now();
     return game;
   });
@@ -1235,7 +1260,7 @@ export async function judgeBuzz(code: string, hostId: string, correct: boolean):
     if (!buzzValue) throw new Error('No team has buzzed.');
     const team = game.teams[buzzValue.teamId];
     const undo = snapshotWith(game, correct ? 'correct' : 'incorrect');
-    const score = team.score + (correct ? clue.value : -clue.value);
+    const score = applyScore(team.score, correct ? clue.value : -clue.value);
 
     game.teams[buzzValue.teamId] = { ...team, score };
     game.public.guessed = { ...(game.public.guessed ?? {}), [buzzValue.teamId]: true };
@@ -1251,6 +1276,10 @@ export async function judgeBuzz(code: string, hostId: string, correct: boolean):
       game.public.currentClue = null;
       game.meta.phase = nextBoardPhase(game);
     } else {
+      game.public.deductions = {
+        ...(game.public.deductions ?? {}),
+        [buzzValue.teamId]: Math.max(0, team.score - score),
+      };
       game.meta.phase = 'buzzOpen';
     }
 
@@ -1326,8 +1355,9 @@ export async function anotherRound(code: string, hostId: string): Promise<void> 
     }
 
     game.undo = snapshotWith(game, 'anotherRound');
+    // Refund only what each team actually lost, so a team already at 0 does not gain points.
     teamIds.forEach((teamId) => {
-      game.teams[teamId].score += clue.value;
+      game.teams[teamId].score += game.public.deductions?.[teamId] ?? clue.value;
     });
     game.public.lockouts = clearedFlags(game.public.lockouts);
     game.public.guessed = clearedFlags(game.public.guessed);
@@ -1402,7 +1432,7 @@ export async function judgeDoublePortion(code: string, hostId: string, correct: 
     if (!clue.text) throw new Error('Wait for the clue to be revealed.');
     const teamId = getPlayerTeam(game, game.public.controlPlayerId);
     game.undo = snapshotWith(game, 'doublePortion');
-    game.teams[teamId].score += correct ? wager : -wager;
+    game.teams[teamId].score = applyScore(game.teams[teamId].score, correct ? wager : -wager);
     game.public.used = { ...(game.public.used ?? {}), [cellKey(clue.round, clue.cat, clue.row)]: true };
     game.public.currentClue = null;
     game.public.doublePortionWager = null;
@@ -1425,14 +1455,15 @@ export async function undoLast(code: string, hostId: string): Promise<void> {
     Object.entries(game.undo.scores).forEach(([teamId, score]) => {
       if (game.teams[teamId]) game.teams[teamId].score = score;
     });
-    game.public.lockouts = game.undo.lockouts;
-    game.public.guessed = game.undo.guessed;
-    game.public.buzz = game.undo.buzz;
+    // RTDB drops null and empty values from the stored snapshot, and rejects a write that contains undefined.
+    game.public.lockouts = game.undo.lockouts ?? {};
+    game.public.guessed = game.undo.guessed ?? {};
+    game.public.buzz = game.undo.buzz ?? null;
     game.public.controlPlayerId = game.undo.controlPlayerId;
-    game.public.used = game.undo.used;
-    game.public.currentClue = game.undo.currentClue;
-    game.public.doublePortionWager = game.undo.doublePortionWager;
-    game.public.revealedAnswer = game.undo.revealedAnswer;
+    game.public.used = game.undo.used ?? {};
+    game.public.currentClue = game.undo.currentClue ?? null;
+    game.public.doublePortionWager = game.undo.doublePortionWager ?? null;
+    game.public.revealedAnswer = game.undo.revealedAnswer ?? null;
     game.meta.phase = game.undo.phase;
     game.meta.round = game.undo.currentClue?.round ?? game.meta.round;
     game.meta.updatedAt = now();
@@ -1616,7 +1647,8 @@ export async function judgeLastTrumpet(code: string, hostId: string, correct: bo
     const entry = game.public.revealQueue?.[index];
     if (!entry) return game;
 
-    game.teams[entry.teamId].score += correct ? entry.wager : -entry.wager;
+    const team = game.teams[entry.teamId];
+    team.score = applyScore(team.score, correct ? entry.wager : -entry.wager);
     game.public.revealQueue[index] = {
       ...entry,
       judged: correct ? 'correct' : 'incorrect',

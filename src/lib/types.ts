@@ -104,6 +104,8 @@ export interface GameMeta {
   /** Regular clues wait this many whole seconds, then buzzing opens. Ignored if buzzOnReveal is on. */
   buzzOnDelay: boolean;
   buzzDelaySeconds: number;
+  /** Whole seconds a player must wait after tapping the buzzer while it cannot accept a buzz. */
+  buzzCooldownSeconds: number;
   /** Lobby: contestants cannot change teams. Host and auto-balance still can. */
   teamsLocked: boolean;
   updatedAt: number;
@@ -119,6 +121,11 @@ export interface GamePublic {
   buzzOpensAt: number | null;
   lockouts: Record<string, boolean>;
   guessed: Record<string, boolean>;
+  /**
+   * Points each team actually lost on its latest wrong guess (less than the clue value if the score hit 0).
+   * Only meaningful for teams in `guessed`; stale entries are overwritten on the next wrong guess.
+   */
+  deductions?: Record<string, number>;
   doublePortionWager: number | null;
   lastTrumpetCategory: string | null;
   lastTrumpetClue: string | null;

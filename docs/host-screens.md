@@ -12,7 +12,7 @@ That includes:
 - The Last Trumpet clue until wagers are locked (`public.lastTrumpetClue` stays null in the wager phase)
 - The Last Trumpet answer before the host reveals a team
 - Which cells are Double Portion, until that cell is opened (then it is public)
-- Host judging controls (Correct / Incorrect / Reveal / Undo / Open buzzing / buzz-on-reveal / buzz-after-delay)
+- Host judging controls (Correct / Incorrect / Reveal / Undo / Open buzzing / buzz-on-reveal / buzz-after-delay / early-buzz cooldown)
 - Host Remove for offline contestants (ghosts who left a device and may rejoin under a new name)
 - Host-only data from `hostOnly` (answers, Double Portion map)
 
@@ -37,7 +37,7 @@ Contestants wager from the **category only**. Do not put `public.lastTrumpetClue
 
 ## Double Portion
 
-Hosts do not choose Double Portion cells in the set editor. At game start (and Play again), pick **1** Round 1 cell and **2** Round 2 cells at random. Store the map only under `hostOnly`. When that cell is opened, the board and players may see that it is Double Portion and the **category**, but `public.currentClue.text` stays empty until the controlling player locks a wager. Then the host copies the clue onto `public` so contestants see it. Do not render the clue on the board before that. The host control screen may show the clue the whole time.
+Hosts do not choose Double Portion cells in the set editor. At game start (and Play again), pick **1** Round 1 cell and **2** Round 2 cells at random. Store the map only under `hostOnly`. When that cell is opened, the board and players may see that it is Double Portion and the **category**, but `public.currentClue.text` stays empty until the controlling player locks a wager. Then the host copies the clue onto `public` so contestants see it. Do not render the clue on the board before that. The host control screen also hides the clue and answer until the wager is locked — do not read `hostOnly` or the question set into that UI during the wager.
 
 ## Board layout
 
