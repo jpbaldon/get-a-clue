@@ -85,11 +85,11 @@ export function PlayerPlay({ code, uid, game }: PlayerPlayProps) {
           </p>
           {category ? <p className="mb-2 text-xl text-gold">{category}</p> : null}
 
-          {showBuzz && game.meta?.buzzOnDelay ? (
+          {showBuzz && (game.meta?.buzzOnDelay || game.public?.buzzOpensAt) ? (
             // Keeps its height when the countdown ends, so the buzzer does not move as players tap it.
             <div className="mb-4 min-h-8">
               <BuzzOpensIn
-                phase={game.meta.phase}
+                phase={game.meta?.phase}
                 buzzOpensAt={game.public?.buzzOpensAt}
                 className="text-2xl font-black text-gold"
               />
