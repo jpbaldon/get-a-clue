@@ -1366,14 +1366,15 @@ export async function undoLast(code: string, hostId: string): Promise<void> {
     Object.entries(game.undo.scores).forEach(([teamId, score]) => {
       if (game.teams[teamId]) game.teams[teamId].score = score;
     });
-    game.public.lockouts = game.undo.lockouts;
-    game.public.guessed = game.undo.guessed;
-    game.public.buzz = game.undo.buzz;
+    // RTDB drops null and empty values from the stored snapshot, and rejects a write that contains undefined.
+    game.public.lockouts = game.undo.lockouts ?? {};
+    game.public.guessed = game.undo.guessed ?? {};
+    game.public.buzz = game.undo.buzz ?? null;
     game.public.controlPlayerId = game.undo.controlPlayerId;
-    game.public.used = game.undo.used;
-    game.public.currentClue = game.undo.currentClue;
-    game.public.doublePortionWager = game.undo.doublePortionWager;
-    game.public.revealedAnswer = game.undo.revealedAnswer;
+    game.public.used = game.undo.used ?? {};
+    game.public.currentClue = game.undo.currentClue ?? null;
+    game.public.doublePortionWager = game.undo.doublePortionWager ?? null;
+    game.public.revealedAnswer = game.undo.revealedAnswer ?? null;
     game.meta.phase = game.undo.phase;
     game.meta.round = game.undo.currentClue?.round ?? game.meta.round;
     game.meta.updatedAt = now();

@@ -1,5 +1,7 @@
 # Get a Clue
 
+[![CI](https://github.com/jpbaldon/get-a-clue/actions/workflows/ci.yml/badge.svg)](https://github.com/jpbaldon/get-a-clue/actions/workflows/ci.yml)
+
 Get a Clue is a client-only Next.js party game for live groups. Hosts sign in with Google, create question sets in Firestore, and run live rooms from Realtime Database. Players join anonymously from their devices.
 
 ## Local Setup
@@ -43,5 +45,15 @@ Because Firebase runs entirely in the browser, Vercel does not need server secre
 pnpm dev
 pnpm build
 pnpm lint
-pnpm exec tsc --noEmit
+pnpm typecheck
+pnpm test
+pnpm test:watch
 ```
+
+## Testing
+
+Unit tests use [Vitest](https://vitest.dev) and sit beside the code they cover, as `*.test.ts` or `*.test.tsx`. They cover the game rules (buzzing, scoring, refunds, undo, wagers), the lobby, question sets, and the buzz button and its timers.
+
+The game rules run inside Realtime Database transactions, so the tests replace `firebase/database` with a small in-memory version, `src/test/fake-rtdb.ts`. It copies the behavior the game depends on, such as dropping empty values and rejecting `undefined`. The security rules in `database.rules.json` and `firestore.rules` are not tested.
+
+GitHub Actions runs lint, typecheck and tests on every push and pull request.
