@@ -104,6 +104,11 @@ export function onValue(target: FakeRef, callback: Listener['callback']): () => 
   };
 }
 
+/** Accepts disconnect hooks but never runs them: the fake has no connection to lose. */
+export function onDisconnect() {
+  return { set: async () => undefined, cancel: async () => undefined };
+}
+
 // Helpers for tests. The real module does not have these.
 
 export function resetFakeRtdb(): void {

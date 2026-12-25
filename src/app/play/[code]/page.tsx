@@ -10,7 +10,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { usePlayerGame } from '@/hooks/useGame';
 import { PLAYER_NAME_KEY } from '@/lib/constants';
 import { describeFirebaseError } from '@/lib/firebase';
-import { joinGame, setPlayerConnected } from '@/lib/game';
+import { joinGame, playerNameTaken, setPlayerConnected } from '@/lib/game';
 
 function subscribePlayerName(onStoreChange: () => void) {
   window.addEventListener('storage', onStoreChange);
@@ -32,10 +32,13 @@ export default function PlayerRoomPage() {
   const [name, setName] = useState<string | undefined>(undefined);
   const nameValue = name ?? storedName;
   const [joinRequested, setJoinRequested] = useState(false);
+  const [joinNonce, setJoinNonce] = useState(0);
+  const joinedRef = useRef(false);
 
   const alreadyInRoom = Boolean(playUid && game?.players[playUid]);
   const shouldJoin = joinRequested || alreadyInRoom;
-  const showNameGate = !loading && !shouldJoin;
+  const showNameGate = !loading && !alreadyInRoom && (!shouldJoin || Boolean(error));
+  const nameTaken = playerNameTaken(game?.players, nameValue);
   const existingNameRef = useRef('');
 
   useEffect(() => {
@@ -54,8 +57,12 @@ export default function PlayerRoomPage() {
       if (!playerName) return;
       try {
         await joinGame(code, playUid, playerName);
+        if (!ignore) joinedRef.current = true;
       } catch (err) {
-        if (!ignore) setError(describeFirebaseError(err));
+        if (!ignore) {
+          joinedRef.current = false;
+          setError(describeFirebaseError(err));
+        }
       }
     }
 
@@ -63,9 +70,9 @@ export default function PlayerRoomPage() {
 
     return () => {
       ignore = true;
-      if (playUid) void setPlayerConnected(code, playUid, false);
+      if (playUid && joinedRef.current) void setPlayerConnected(code, playUid, false);
     };
-  }, [code, nameValue, playUid, shouldJoin]);
+  }, [code, joinNonce, nameValue, playUid, shouldJoin]);
 
   const continueAsPlayer = async () => {
     const trimmed = nameValue.trim();
@@ -73,6 +80,7 @@ export default function PlayerRoomPage() {
     localStorage.setItem(PLAYER_NAME_KEY, trimmed);
     setError('');
     setJoinRequested(true);
+    setJoinNonce((nonce) => nonce + 1);
     try {
       await signInAsPlayer();
     } catch (err) {
@@ -93,9 +101,12 @@ export default function PlayerRoomPage() {
               placeholder="Your name"
               className="w-full"
             />
-            <Button disabled={!nameValue.trim()} onClick={() => void continueAsPlayer()}>
+            <Button disabled={!nameValue.trim() || nameTaken} onClick={() => void continueAsPlayer()}>
               Continue as player
             </Button>
+            {nameTaken && !error ? (
+              <p className="text-sm text-red-200">That name is already in this room.</p>
+            ) : null}
           </div>
         </section>
       ) : null}
