@@ -29,6 +29,7 @@ export const HOST_DEVICE_STALE_MS = 25_000;
 export const HOST_DEVICE_HEARTBEAT_MS = 8_000;
 export const DEVICE_ID_STORAGE_KEY = 'get-a-clue-device-id';
 export const PLAYER_NAME_KEY = 'get-a-clue-player-name';
+export const BUZZ_COOLDOWN_STORAGE_KEY = 'get-a-clue-buzz-cooldown';
 
 export const STALE_MS = 24 * 60 * 60 * 1000;
 export const WAGER_FLOOR = 5;
@@ -36,6 +37,10 @@ export const WAGER_FLOOR = 5;
 export const MIN_BUZZ_DELAY_SECONDS = 1;
 export const MAX_BUZZ_DELAY_SECONDS = 30;
 export const DEFAULT_BUZZ_DELAY_SECONDS = 5;
+
+export const MIN_BUZZ_COOLDOWN_SECONDS = 0;
+export const MAX_BUZZ_COOLDOWN_SECONDS = 5;
+export const DEFAULT_BUZZ_COOLDOWN_SECONDS = 1;
 
 export const TEAM_COLORS = [
   { id: '0', name: 'Blue', hex: '#3b82f6' },

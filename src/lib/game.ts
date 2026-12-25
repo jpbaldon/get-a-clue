@@ -11,6 +11,7 @@ import {
 
 import {
   CATEGORY_COUNT,
+  DEFAULT_BUZZ_COOLDOWN_SECONDS,
   DEFAULT_BUZZ_DELAY_SECONDS,
   DEFAULT_MAX_PLAYERS,
   DEFAULT_TEAM_COUNT,
@@ -18,12 +19,14 @@ import {
   DOUBLE_PORTION_ROUND1_COUNT,
   DOUBLE_PORTION_ROUND2_COUNT,
   HOST_DEVICE_STALE_MS,
+  MAX_BUZZ_COOLDOWN_SECONDS,
   MAX_BUZZ_DELAY_SECONDS,
   MAX_PLAYERS_FFA,
   MAX_PLAYERS_TEAMS,
   LAST_TRUMPET_DISPLAYED_KEY,
   MAX_TEAM_NAME_LENGTH,
   MAX_TEAMS,
+  MIN_BUZZ_COOLDOWN_SECONDS,
   MIN_BUZZ_DELAY_SECONDS,
   MIN_PLAYERS,
   MIN_TEAMS,
@@ -95,6 +98,12 @@ export function clampBuzzDelaySeconds(value: unknown): number {
   const parsed = Math.trunc(Number(value));
   if (!Number.isFinite(parsed)) return DEFAULT_BUZZ_DELAY_SECONDS;
   return clamp(parsed, MIN_BUZZ_DELAY_SECONDS, MAX_BUZZ_DELAY_SECONDS);
+}
+
+export function clampBuzzCooldownSeconds(value: unknown): number {
+  const parsed = Math.trunc(Number(value));
+  if (!Number.isFinite(parsed)) return DEFAULT_BUZZ_COOLDOWN_SECONDS;
+  return clamp(parsed, MIN_BUZZ_COOLDOWN_SECONDS, MAX_BUZZ_COOLDOWN_SECONDS);
 }
 
 export function generateRoomCode(): string {
@@ -675,6 +684,7 @@ export async function createGame(hostId: string, setData: QuestionSet, options: 
       buzzOnReveal: false,
       buzzOnDelay: false,
       buzzDelaySeconds: DEFAULT_BUZZ_DELAY_SECONDS,
+      buzzCooldownSeconds: DEFAULT_BUZZ_COOLDOWN_SECONDS,
       teamsLocked: false,
       updatedAt: createdAt,
       createdAt,
@@ -887,6 +897,16 @@ export async function setBuzzOnDelay(code: string, hostId: string, enabled: bool
     game.meta.buzzOnDelay = enabled;
     game.meta.buzzDelaySeconds = clampBuzzDelaySeconds(seconds ?? game.meta.buzzDelaySeconds);
     if (enabled) game.meta.buzzOnReveal = false;
+    game.meta.updatedAt = now();
+    return game;
+  });
+}
+
+export async function setBuzzCooldownSeconds(code: string, hostId: string, seconds: number): Promise<void> {
+  await runTransaction(ref(getRtdb(), gamePath(code)), (game: GameState | null) => {
+    if (!game) throw new Error('Room not found.');
+    assertHost(game, hostId);
+    game.meta.buzzCooldownSeconds = clampBuzzCooldownSeconds(seconds);
     game.meta.updatedAt = now();
     return game;
   });

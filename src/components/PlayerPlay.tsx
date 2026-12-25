@@ -14,7 +14,9 @@ import {
   submitLastTrumpetWager,
 } from '@/lib/game';
 import type { PlayerGameView } from '@/lib/game';
+import { cellKey } from '@/lib/types';
 
+import { BuzzButton } from './BuzzButton';
 import { BuzzOpensIn } from './BuzzOpensIn';
 import { Conferral } from './Conferral';
 import { Scoreboard } from './Scoreboard';
@@ -38,7 +40,9 @@ export function PlayerPlay({ code, uid, game }: PlayerPlayProps) {
   const team = player ? game.teams[player.teamId] : null;
   const isControl = game.public?.controlPlayerId === uid;
   const teamLocked = Boolean(player?.teamId && game.public?.lockouts?.[player.teamId] === true);
-  const canBuzz = game.meta?.phase === 'buzzOpen' && !teamLocked && !game.public?.buzz;
+  const liveForPlayer = game.meta?.phase === 'buzzOpen' && !teamLocked && !game.public?.buzz;
+  const showBuzz =
+    game.meta?.phase === 'clue' || game.meta?.phase === 'buzzOpen' || game.meta?.phase === 'answering';
   const showConferral =
     Boolean(player?.teamId) &&
     game.meta?.mode === 'teams' &&
@@ -87,14 +91,15 @@ export function PlayerPlay({ code, uid, game }: PlayerPlayProps) {
             className="mb-4 text-2xl font-black text-gold"
           />
 
-          {game.meta?.phase === 'buzzOpen' && !game.public?.buzz ? (
-            <Button
-              disabled={!canBuzz}
-              onClick={() => void run(() => buzz(code, uid))}
-              className="mb-6 min-h-40 w-full rounded-full text-5xl shadow-2xl"
-            >
-              BUZZ
-            </Button>
+          {showBuzz ? (
+            <BuzzButton
+              code={code}
+              uid={uid}
+              clueKey={cellKey(clue.round, clue.cat, clue.row)}
+              live={liveForPlayer}
+              cooldownSeconds={game.meta?.buzzCooldownSeconds}
+              onBuzz={() => void run(() => buzz(code, uid))}
+            />
           ) : null}
 
           {isAnswering ? (

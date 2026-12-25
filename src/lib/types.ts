@@ -104,6 +104,8 @@ export interface GameMeta {
   /** Regular clues wait this many whole seconds, then buzzing opens. Ignored if buzzOnReveal is on. */
   buzzOnDelay: boolean;
   buzzDelaySeconds: number;
+  /** Whole seconds a player must wait after tapping the buzzer while it cannot accept a buzz. */
+  buzzCooldownSeconds: number;
   /** Lobby: contestants cannot change teams. Host and auto-balance still can. */
   teamsLocked: boolean;
   updatedAt: number;

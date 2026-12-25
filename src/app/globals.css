@@ -62,3 +62,53 @@ button, input, select, textarea {
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }
+
+.buzz-button {
+  position: relative;
+  overflow: hidden;
+  border-width: 1px;
+  font-weight: 900;
+  line-height: 1;
+  cursor: pointer;
+  user-select: none;
+  touch-action: manipulation;
+}
+
+.buzz-button-label {
+  position: relative;
+}
+
+.buzz-button-fill {
+  position: absolute;
+  inset: 0;
+  transform: scaleX(0);
+  transform-origin: left;
+  pointer-events: none;
+}
+
+.buzz-button-idle {
+  background: #4b5563;
+  border-color: #6b7280;
+  color: var(--color-cream);
+}
+
+.buzz-button-idle .buzz-button-fill {
+  background: #9ca3af;
+}
+
+.buzz-button-live {
+  background: var(--color-gold);
+  border-color: var(--color-gold);
+  color: var(--color-navy);
+}
+
+.buzz-button-live .buzz-button-fill {
+  background: #f4e07a;
+}
+
+@media (hover: hover) {
+  .buzz-button-live[aria-disabled='false']:hover {
+    background: var(--color-cream);
+    border-color: var(--color-cream);
+  }
+}

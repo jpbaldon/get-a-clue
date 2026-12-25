@@ -23,6 +23,7 @@ import {
   openCell,
   playAgain,
   revealSkip,
+  setBuzzCooldownSeconds,
   setBuzzOnDelay,
   setBuzzOnReveal,
   startLastTrumpet,
@@ -106,8 +107,10 @@ export function HostControl({ code, hostId, game, setData }: HostControlProps) {
               buzzOnReveal={Boolean(game.meta.buzzOnReveal)}
               buzzOnDelay={Boolean(game.meta.buzzOnDelay)}
               delaySeconds={game.meta.buzzDelaySeconds}
+              cooldownSeconds={game.meta.buzzCooldownSeconds}
               onBuzzOnReveal={(enabled) => void setBuzzOnReveal(code, hostId, enabled)}
               onBuzzOnDelay={(enabled, seconds) => void setBuzzOnDelay(code, hostId, enabled, seconds)}
+              onBuzzCooldown={(seconds) => void setBuzzCooldownSeconds(code, hostId, seconds)}
             />
             <Button variant="secondary" disabled={!game.undo} onClick={() => void undoLast(code, hostId)}>
               Undo

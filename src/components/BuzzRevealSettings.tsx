@@ -2,10 +2,12 @@
 
 import {
   DEFAULT_BUZZ_DELAY_SECONDS,
+  MAX_BUZZ_COOLDOWN_SECONDS,
   MAX_BUZZ_DELAY_SECONDS,
+  MIN_BUZZ_COOLDOWN_SECONDS,
   MIN_BUZZ_DELAY_SECONDS,
 } from '@/lib/constants';
-import { clampBuzzDelaySeconds } from '@/lib/game';
+import { clampBuzzCooldownSeconds, clampBuzzDelaySeconds } from '@/lib/game';
 
 import { TextField } from './ui';
 
@@ -13,18 +15,23 @@ interface BuzzRevealSettingsProps {
   buzzOnReveal: boolean;
   buzzOnDelay: boolean;
   delaySeconds: number;
+  cooldownSeconds: number;
   onBuzzOnReveal: (enabled: boolean) => void;
   onBuzzOnDelay: (enabled: boolean, seconds: number) => void;
+  onBuzzCooldown: (seconds: number) => void;
 }
 
 export function BuzzRevealSettings({
   buzzOnReveal,
   buzzOnDelay,
   delaySeconds,
+  cooldownSeconds,
   onBuzzOnReveal,
   onBuzzOnDelay,
+  onBuzzCooldown,
 }: BuzzRevealSettingsProps) {
   const seconds = clampBuzzDelaySeconds(delaySeconds || DEFAULT_BUZZ_DELAY_SECONDS);
+  const cooldown = clampBuzzCooldownSeconds(cooldownSeconds);
 
   return (
     <div className="flex flex-col gap-2">
@@ -64,6 +71,21 @@ export function BuzzRevealSettings({
           className="w-20"
         />
         seconds
+      </label>
+      <label
+        className="flex items-center gap-2 text-sm font-bold"
+        title="Tapping the buzzer while it cannot accept a buzz starts this wait. 0 turns the penalty off."
+      >
+        <TextField
+          type="number"
+          min={MIN_BUZZ_COOLDOWN_SECONDS}
+          max={MAX_BUZZ_COOLDOWN_SECONDS}
+          step={1}
+          value={cooldown}
+          onChange={(event) => onBuzzCooldown(clampBuzzCooldownSeconds(event.target.value))}
+          className="w-20"
+        />
+        Early-buzz cooldown (seconds)
       </label>
     </div>
   );
