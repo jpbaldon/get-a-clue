@@ -107,8 +107,9 @@ button, input, select, textarea {
 }
 
 @media (hover: hover) {
+  /* Still clearly gold, because players are told to wait for gold. Darker, because the cooldown bar is lighter. */
   .buzz-button-live[aria-disabled='false']:hover {
-    background: var(--color-cream);
-    border-color: var(--color-cream);
+    background: #d4a82a;
+    border-color: #d4a82a;
   }
 }

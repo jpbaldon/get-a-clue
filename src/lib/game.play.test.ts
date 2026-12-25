@@ -11,6 +11,7 @@ import {
   judgeBuzz,
   judgeDoublePortion,
   judgeLastTrumpet,
+  kickGhost,
   lockLastTrumpetAnswers,
   lockLastTrumpetWagers,
   openBuzzing,
@@ -18,6 +19,7 @@ import {
   playAgain,
   revealDoublePortionClue,
   revealSkip,
+  setBuzzHandicapMaxSeconds,
   setDoublePortionWager,
   startLastTrumpet,
   submitLastTrumpetAnswer,
@@ -165,6 +167,62 @@ describe('judging a regular clue', () => {
     start(makeGame());
     await open();
     await expect(judgeBuzz(CODE, HOST, true)).rejects.toThrow('No team has buzzed');
+  });
+});
+
+describe('extra wait for top players', () => {
+  it('counts correct buzz-ins only, and applies from the next clue', async () => {
+    const state = makeGame();
+    state.public.correctBuzzes = { ann: 1 };
+    start(state);
+    await open(0);
+    await answer('bob', false);
+    await answer('ann', true);
+    expect(game().public.correctBuzzes).toEqual({ ann: 2 });
+    expect(game().public.buzzHandicaps).toBeUndefined();
+
+    await openDoublePortion();
+    await setDoublePortionWager(CODE, 'ann', 100);
+    await revealDoublePortionClue(CODE, HOST);
+    await judgeDoublePortion(CODE, HOST, true);
+    expect(game().public.correctBuzzes).toEqual({ ann: 2 });
+
+    await open(1);
+    expect(game().public.buzzHandicaps).toEqual({ ann: 100 });
+    await answer('bob', false);
+    expect(game().public.buzzHandicaps).toEqual({ ann: 100 });
+  });
+
+  it('takes the count back on undo', async () => {
+    start(makeGame());
+    await open(0);
+    await answer('ann', true);
+    await undoLast(CODE, HOST);
+    expect(game().public.correctBuzzes).toBeUndefined();
+
+    await judgeBuzz(CODE, HOST, true);
+    expect(game().public.correctBuzzes).toEqual({ ann: 1 });
+  });
+
+  it('uses the limit set by the host', async () => {
+    const state = makeGame();
+    state.public.correctBuzzes = { ann: 40 };
+    start(state);
+    await expect(setBuzzHandicapMaxSeconds(CODE, 'ann', 0)).rejects.toThrow('Only the host');
+    await setBuzzHandicapMaxSeconds(CODE, HOST, 1.5);
+    await open();
+    expect(game().public.buzzHandicaps).toEqual({ ann: 1500 });
+  });
+
+  it('forgets a removed player', async () => {
+    const state = makeGame();
+    state.public.correctBuzzes = { ann: 1, abe: 5 };
+    state.public.buzzHandicaps = { abe: 200 };
+    state.players.abe.connected = false;
+    start(state);
+    await kickGhost(CODE, HOST, 'abe');
+    expect(game().public.correctBuzzes).toEqual({ ann: 1 });
+    expect(game().public.buzzHandicaps).toBeUndefined();
   });
 });
 
@@ -424,12 +482,16 @@ describe('playing again', () => {
     state.meta.phase = 'ended';
     state.meta.round = 'round2';
     state.public.used = usedCells('round1');
+    state.public.correctBuzzes = { ann: 3 };
+    state.public.buzzHandicaps = { ann: 150 };
     start(state);
     await playAgain(CODE, HOST);
 
     expect(scores()).toEqual([0, 0]);
     expect(game().meta).toMatchObject({ phase: 'board', round: 'round1' });
     expect(game().public.used).toBeUndefined();
+    expect(game().public.correctBuzzes).toBeUndefined();
+    expect(game().public.buzzHandicaps).toBeUndefined();
     const cells = Object.keys(game().hostOnly?.doublePortion ?? {});
     expect(cells.filter((key) => key.startsWith('round1:'))).toHaveLength(1);
     expect(cells.filter((key) => key.startsWith('round2:'))).toHaveLength(2);

@@ -50,6 +50,7 @@ export function makeGame(scores: { team1?: number; team2?: number } = {}): GameS
       buzzOnDelay: false,
       buzzDelaySeconds: 5,
       buzzCooldownSeconds: 1,
+      buzzHandicapMaxSeconds: 0.5,
       teamsLocked: false,
       updatedAt: at,
       createdAt: at,

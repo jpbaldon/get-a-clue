@@ -106,6 +106,8 @@ export interface GameMeta {
   buzzDelaySeconds: number;
   /** Whole seconds a player must wait after tapping the buzzer while it cannot accept a buzz. */
   buzzCooldownSeconds: number;
+  /** Team games: the longest extra wait, in seconds, for players who out-buzz their teammates. 0 turns it off. */
+  buzzHandicapMaxSeconds: number;
   /** Lobby: contestants cannot change teams. Host and auto-balance still can. */
   teamsLocked: boolean;
   updatedAt: number;
@@ -126,6 +128,10 @@ export interface GamePublic {
    * Only meaningful for teams in `guessed`; stale entries are overwritten on the next wrong guess.
    */
   deductions?: Record<string, number>;
+  /** Regular clues each player has buzzed in on and answered correctly this game, by uid. */
+  correctBuzzes?: Record<string, number>;
+  /** Extra ms each player waits for a live buzzer on the current clue, by uid. Players without a wait are left out. */
+  buzzHandicaps?: Record<string, number>;
   doublePortionWager: number | null;
   lastTrumpetCategory: string | null;
   lastTrumpetClue: string | null;
@@ -153,6 +159,7 @@ export interface UndoSnapshot {
   currentClue: PublicClue | null;
   doublePortionWager: number | null;
   revealedAnswer: string | null;
+  correctBuzzes?: Record<string, number>;
 }
 
 export interface HostDeviceClaim {

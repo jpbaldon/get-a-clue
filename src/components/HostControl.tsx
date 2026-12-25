@@ -25,6 +25,7 @@ import {
   playAgain,
   revealSkip,
   setBuzzCooldownSeconds,
+  setBuzzHandicapMaxSeconds,
   setBuzzOnDelay,
   setBuzzOnReveal,
   startLastTrumpet,
@@ -107,13 +108,16 @@ export function HostControl({ code, hostId, game, setData }: HostControlProps) {
           </div>
           <div className="flex flex-wrap items-center gap-3">
             <BuzzRevealSettings
+              mode={game.meta.mode}
               buzzOnReveal={Boolean(game.meta.buzzOnReveal)}
               buzzOnDelay={Boolean(game.meta.buzzOnDelay)}
               delaySeconds={game.meta.buzzDelaySeconds}
               cooldownSeconds={game.meta.buzzCooldownSeconds}
+              handicapMaxSeconds={game.meta.buzzHandicapMaxSeconds}
               onBuzzOnReveal={(enabled) => void setBuzzOnReveal(code, hostId, enabled)}
               onBuzzOnDelay={(enabled, seconds) => void setBuzzOnDelay(code, hostId, enabled, seconds)}
               onBuzzCooldown={(seconds) => void setBuzzCooldownSeconds(code, hostId, seconds)}
+              onBuzzHandicapMax={(seconds) => void setBuzzHandicapMaxSeconds(code, hostId, seconds)}
             />
             <Button variant="secondary" disabled={!game.undo} onClick={() => void undoLast(code, hostId)}>
               Undo

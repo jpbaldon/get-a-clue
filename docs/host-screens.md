@@ -12,7 +12,7 @@ That includes:
 - The Last Trumpet clue until wagers are locked (`public.lastTrumpetClue` stays null in the wager phase)
 - The Last Trumpet answer before the host reveals a team
 - Which cells are Double Portion, until that cell is opened (then it is public)
-- Host judging controls (Correct / Incorrect / Reveal / Undo / Open buzzing / buzz-on-reveal / buzz-after-delay / early-buzz cooldown)
+- Host judging controls (Correct / Incorrect / Reveal / Undo / Open buzzing / buzz-on-reveal / buzz-after-delay / early-buzz cooldown / longest extra wait for top players)
 - Host Remove for offline contestants (ghosts who left a device and may rejoin under a new name)
 - Host-only data from `hostOnly` (answers, Double Portion map)
 
