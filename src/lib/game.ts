@@ -94,6 +94,11 @@ function clamp(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, value));
 }
 
+/** Team scores never drop below 0. */
+function applyScore(score: number, delta: number): number {
+  return Math.max(0, score + delta);
+}
+
 export function clampBuzzDelaySeconds(value: unknown): number {
   const parsed = Math.trunc(Number(value));
   if (!Number.isFinite(parsed)) return DEFAULT_BUZZ_DELAY_SECONDS;
@@ -1166,7 +1171,7 @@ export async function judgeBuzz(code: string, hostId: string, correct: boolean):
     if (!buzzValue) throw new Error('No team has buzzed.');
     const team = game.teams[buzzValue.teamId];
     const undo = snapshotWith(game, correct ? 'correct' : 'incorrect');
-    const score = team.score + (correct ? clue.value : -clue.value);
+    const score = applyScore(team.score, correct ? clue.value : -clue.value);
 
     game.teams[buzzValue.teamId] = { ...team, score };
     game.public.guessed = { ...(game.public.guessed ?? {}), [buzzValue.teamId]: true };
@@ -1182,6 +1187,10 @@ export async function judgeBuzz(code: string, hostId: string, correct: boolean):
       game.public.currentClue = null;
       game.meta.phase = nextBoardPhase(game);
     } else {
+      game.public.deductions = {
+        ...(game.public.deductions ?? {}),
+        [buzzValue.teamId]: Math.max(0, team.score - score),
+      };
       game.meta.phase = 'buzzOpen';
     }
 
@@ -1257,8 +1266,9 @@ export async function anotherRound(code: string, hostId: string): Promise<void> 
     }
 
     game.undo = snapshotWith(game, 'anotherRound');
+    // Refund only what each team actually lost, so a team already at 0 does not gain points.
     teamIds.forEach((teamId) => {
-      game.teams[teamId].score += clue.value;
+      game.teams[teamId].score += game.public.deductions?.[teamId] ?? clue.value;
     });
     game.public.lockouts = clearedFlags(game.public.lockouts);
     game.public.guessed = clearedFlags(game.public.guessed);
@@ -1333,7 +1343,7 @@ export async function judgeDoublePortion(code: string, hostId: string, correct: 
     if (!clue.text) throw new Error('Wait for the clue to be revealed.');
     const teamId = getPlayerTeam(game, game.public.controlPlayerId);
     game.undo = snapshotWith(game, 'doublePortion');
-    game.teams[teamId].score += correct ? wager : -wager;
+    game.teams[teamId].score = applyScore(game.teams[teamId].score, correct ? wager : -wager);
     game.public.used = { ...(game.public.used ?? {}), [cellKey(clue.round, clue.cat, clue.row)]: true };
     game.public.currentClue = null;
     game.public.doublePortionWager = null;
@@ -1547,7 +1557,8 @@ export async function judgeLastTrumpet(code: string, hostId: string, correct: bo
     const entry = game.public.revealQueue?.[index];
     if (!entry) return game;
 
-    game.teams[entry.teamId].score += correct ? entry.wager : -entry.wager;
+    const team = game.teams[entry.teamId];
+    team.score = applyScore(team.score, correct ? entry.wager : -entry.wager);
     game.public.revealQueue[index] = {
       ...entry,
       judged: correct ? 'correct' : 'incorrect',

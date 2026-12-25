@@ -121,6 +121,11 @@ export interface GamePublic {
   buzzOpensAt: number | null;
   lockouts: Record<string, boolean>;
   guessed: Record<string, boolean>;
+  /**
+   * Points each team actually lost on its latest wrong guess (less than the clue value if the score hit 0).
+   * Only meaningful for teams in `guessed`; stale entries are overwritten on the next wrong guess.
+   */
+  deductions?: Record<string, number>;
   doublePortionWager: number | null;
   lastTrumpetCategory: string | null;
   lastTrumpetClue: string | null;
