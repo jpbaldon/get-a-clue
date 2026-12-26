@@ -66,8 +66,22 @@ describe('extra wait for top players', () => {
     expect(buzzHandicaps(gameWith(...teams))).toEqual(expected);
   });
 
-  it('ignores disconnected teammates', () => {
+  it('leaves disconnected teammates out of the average', () => {
     const game = gameWith([3, 0]);
+    game.players.p0_1.connected = false;
+    expect(buzzHandicaps(game)).toEqual({});
+  });
+
+  it('is the same for a top player who is disconnected when the clue opens', () => {
+    const game = gameWith([6, 0]);
+    expect(buzzHandicaps(game)).toEqual({ p0_0: 300 });
+    game.players.p0_0.connected = false;
+    expect(buzzHandicaps(game)).toEqual({ p0_0: 300 });
+  });
+
+  it('is nothing for a team with nobody connected', () => {
+    const game = gameWith([3, 0]);
+    game.players.p0_0.connected = false;
     game.players.p0_1.connected = false;
     expect(buzzHandicaps(game)).toEqual({});
   });

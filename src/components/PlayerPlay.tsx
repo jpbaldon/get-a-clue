@@ -111,8 +111,8 @@ export function PlayerPlay({ code, uid, game }: PlayerPlayProps) {
             />
           ) : null}
 
-          {showBuzz && handicapMs > 0 ? (
-            // Below the buzzer and shown for the whole clue, so the buzzer does not move.
+          {showBuzz && handicapMs > 0 && !teamLocked ? (
+            // Below the buzzer, so the buzzer does not move when this comes or goes.
             <p className="mb-6 text-sm text-cream/80">
               You&apos;re on a roll! Your buzzer turns gold {handicapMs / 1000} s later on this clue.
             </p>

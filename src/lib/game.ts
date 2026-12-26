@@ -126,7 +126,8 @@ export function clampBuzzHandicapSeconds(value: unknown): number {
 /**
  * Extra ms each player waits before their buzzer goes live, by uid. Players without a wait are left out.
  * Only whole answers above the average count, so waits go up in full steps.
- * Players are compared only with their connected teammates' average, so every team keeps someone with no wait.
+ * The average is over the team's connected players, so every team keeps someone connected with no wait.
+ * A disconnected player gets the same wait as if connected, so dropping out as a clue opens does not avoid it.
  */
 export function buzzHandicaps(game: Pick<GameState, 'meta' | 'public' | 'players' | 'teams'>): Record<string, number> {
   const maxMs = clampBuzzHandicapSeconds(game.meta.buzzHandicapMaxSeconds) * 1000;
@@ -135,10 +136,13 @@ export function buzzHandicaps(game: Pick<GameState, 'meta' | 'public' | 'players
   const correct = (uid: string) => game.public.correctBuzzes?.[uid] ?? 0;
   return Object.fromEntries(
     Object.values(game.teams ?? {}).flatMap((team) => {
-      const uids = Object.keys(team?.memberUids ?? {}).filter((uid) => game.players?.[uid]?.connected);
-      const average = uids.reduce((sum, uid) => sum + correct(uid), 0) / uids.length;
+      const uids = Object.keys(team?.memberUids ?? {});
+      const aboveAverage = (uid: string) => {
+        const group = uids.filter((other) => other === uid || game.players?.[other]?.connected);
+        return correct(uid) - group.reduce((sum, other) => sum + correct(other), 0) / group.length;
+      };
       return uids
-        .map((uid) => [uid, Math.min(maxMs, Math.floor(correct(uid) - average) * BUZZ_HANDICAP_STEP_MS)] as const)
+        .map((uid) => [uid, Math.min(maxMs, Math.floor(aboveAverage(uid)) * BUZZ_HANDICAP_STEP_MS)] as const)
         .filter(([, ms]) => ms > 0);
     }),
   );

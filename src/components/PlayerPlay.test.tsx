@@ -99,6 +99,13 @@ describe('extra wait for top players', () => {
     expect(screen.queryByText('Wait for gold...')).toBeNull();
   });
 
+  it('drops the note once the team is locked out', () => {
+    const game = openClue();
+    game.public!.lockouts = { team1: true };
+    render(<PlayerPlay code="ABC234" uid="ann" game={game} />);
+    expect(screen.queryByText(/on a roll/)).toBeNull();
+  });
+
   it('still penalizes a tap before the button turns gold', () => {
     render(<PlayerPlay code="ABC234" uid="ann" game={openClue()} />);
     wait(300);
