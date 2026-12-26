@@ -50,6 +50,10 @@ pnpm test
 pnpm test:watch
 ```
 
+## Extra Wait for Top Players
+
+In team games, a player who has answered more buzz-ins correctly than their connected teammates' average waits slightly longer for a live buzzer: 0.1 seconds for each full correct answer above the average. The host sets the longest wait (0.5 seconds by default, or off). Someone on every team always has no extra wait. Waits are set when a clue opens and do not change during it. Free-for-all games have no extra wait.
+
 ## Testing
 
 Unit tests use [Vitest](https://vitest.dev) and sit beside the code they cover, as `*.test.ts` or `*.test.tsx`. They cover the game rules (buzzing, scoring, refunds, undo, wagers), the lobby, question sets, and the buzz button and its timers.

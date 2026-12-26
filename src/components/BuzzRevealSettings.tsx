@@ -4,31 +4,42 @@ import {
   DEFAULT_BUZZ_DELAY_SECONDS,
   MAX_BUZZ_COOLDOWN_SECONDS,
   MAX_BUZZ_DELAY_SECONDS,
+  MAX_BUZZ_HANDICAP_SECONDS,
   MIN_BUZZ_COOLDOWN_SECONDS,
   MIN_BUZZ_DELAY_SECONDS,
 } from '@/lib/constants';
-import { clampBuzzCooldownSeconds, clampBuzzDelaySeconds } from '@/lib/game';
+import { clampBuzzCooldownSeconds, clampBuzzDelaySeconds, clampBuzzHandicapSeconds } from '@/lib/game';
+import type { GameMode } from '@/lib/types';
 
 import { TextField } from './ui';
 
+/** 0, 0.1, 0.2 and so on, up to the maximum. */
+const HANDICAP_OPTIONS = Array.from({ length: MAX_BUZZ_HANDICAP_SECONDS * 10 + 1 }, (_, tenths) => tenths / 10);
+
 interface BuzzRevealSettingsProps {
+  mode: GameMode;
   buzzOnReveal: boolean;
   buzzOnDelay: boolean;
   delaySeconds: number;
   cooldownSeconds: number;
+  handicapMaxSeconds: number;
   onBuzzOnReveal: (enabled: boolean) => void;
   onBuzzOnDelay: (enabled: boolean, seconds: number) => void;
   onBuzzCooldown: (seconds: number) => void;
+  onBuzzHandicapMax: (seconds: number) => void;
 }
 
 export function BuzzRevealSettings({
+  mode,
   buzzOnReveal,
   buzzOnDelay,
   delaySeconds,
   cooldownSeconds,
+  handicapMaxSeconds,
   onBuzzOnReveal,
   onBuzzOnDelay,
   onBuzzCooldown,
+  onBuzzHandicapMax,
 }: BuzzRevealSettingsProps) {
   const seconds = clampBuzzDelaySeconds(delaySeconds || DEFAULT_BUZZ_DELAY_SECONDS);
   const cooldown = clampBuzzCooldownSeconds(cooldownSeconds);
@@ -87,6 +98,25 @@ export function BuzzRevealSettings({
         />
         Early-buzz cooldown (seconds)
       </label>
+      {mode === 'teams' ? (
+        <label
+          className="flex items-center gap-2 text-sm font-bold"
+          title="Players wait 0.1 seconds longer to buzz for each full correct answer above their team's average, up to this limit. Someone on every team always has no extra wait. Changes apply from the next clue."
+        >
+          <select
+            value={clampBuzzHandicapSeconds(handicapMaxSeconds)}
+            onChange={(event) => onBuzzHandicapMax(Number(event.target.value))}
+            className="w-20 rounded-xl border border-cream/30 bg-navy-2 px-3 py-2"
+          >
+            {HANDICAP_OPTIONS.map((option) => (
+              <option key={option} value={option}>
+                {option === 0 ? 'Off' : option}
+              </option>
+            ))}
+          </select>
+          Longest extra wait for top players (seconds)
+        </label>
+      ) : null}
     </div>
   );
 }

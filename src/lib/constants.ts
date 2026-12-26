@@ -42,6 +42,12 @@ export const MIN_BUZZ_COOLDOWN_SECONDS = 0;
 export const MAX_BUZZ_COOLDOWN_SECONDS = 5;
 export const DEFAULT_BUZZ_COOLDOWN_SECONDS = 1;
 
+/** Extra buzzer wait for each whole correct buzz-in above the team average. */
+export const BUZZ_HANDICAP_STEP_MS = 100;
+export const MIN_BUZZ_HANDICAP_SECONDS = 0;
+export const MAX_BUZZ_HANDICAP_SECONDS = 2;
+export const DEFAULT_BUZZ_HANDICAP_SECONDS = 0.5;
+
 export const TEAM_COLORS = [
   { id: '0', name: 'Blue', hex: '#3b82f6' },
   { id: '1', name: 'Gold', hex: '#e8c547' },

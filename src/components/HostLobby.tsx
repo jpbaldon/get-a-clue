@@ -3,7 +3,7 @@
 import { useState } from 'react';
 
 import { MAX_PLAYERS_TEAMS, MAX_TEAM_NAME_LENGTH, MIN_PLAYERS } from '@/lib/constants';
-import { assignPlayerTeam, autoBalanceTeams, hostDevicesReady, kickGhost, setBuzzCooldownSeconds, setBuzzOnDelay, setBuzzOnReveal, setLobbyMode, setMaxPlayers, setTeamName, setTeamsLocked, startGame, teamsAreLocked } from '@/lib/game';
+import { assignPlayerTeam, autoBalanceTeams, hostDevicesReady, kickGhost, setBuzzCooldownSeconds, setBuzzHandicapMaxSeconds, setBuzzOnDelay, setBuzzOnReveal, setLobbyMode, setMaxPlayers, setTeamName, setTeamsLocked, startGame, teamsAreLocked } from '@/lib/game';
 import type { GameMode, GameState } from '@/lib/types';
 
 import { BuzzRevealSettings } from './BuzzRevealSettings';
@@ -68,13 +68,16 @@ export function HostLobby({ code, hostId, game }: HostLobbyProps) {
         />
         <div className="mb-4">
           <BuzzRevealSettings
+            mode={game.meta.mode}
             buzzOnReveal={Boolean(game.meta.buzzOnReveal)}
             buzzOnDelay={Boolean(game.meta.buzzOnDelay)}
             delaySeconds={game.meta.buzzDelaySeconds}
             cooldownSeconds={game.meta.buzzCooldownSeconds}
+            handicapMaxSeconds={game.meta.buzzHandicapMaxSeconds}
             onBuzzOnReveal={(enabled) => void run(() => setBuzzOnReveal(code, hostId, enabled))}
             onBuzzOnDelay={(enabled, seconds) => void run(() => setBuzzOnDelay(code, hostId, enabled, seconds))}
             onBuzzCooldown={(seconds) => void run(() => setBuzzCooldownSeconds(code, hostId, seconds))}
+            onBuzzHandicapMax={(seconds) => void run(() => setBuzzHandicapMaxSeconds(code, hostId, seconds))}
           />
         </div>
         {game.meta.mode === 'teams' ? (

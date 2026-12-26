@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 
+import { useLiveAfter } from '@/hooks/useLiveAfter';
 import { DOUBLE_PORTION, LAST_TRUMPET, WAGER_FLOOR } from '@/lib/constants';
 import {
   buzz,
@@ -41,6 +42,8 @@ export function PlayerPlay({ code, uid, game }: PlayerPlayProps) {
   const isControl = game.public?.controlPlayerId === uid;
   const teamLocked = Boolean(player?.teamId && game.public?.lockouts?.[player.teamId] === true);
   const liveForPlayer = game.meta?.phase === 'buzzOpen' && !teamLocked && !game.public?.buzz;
+  const handicapMs = game.public?.buzzHandicaps?.[uid] ?? 0;
+  const buzzerLive = useLiveAfter(liveForPlayer, handicapMs);
   const showBuzz =
     game.meta?.phase === 'clue' || game.meta?.phase === 'buzzOpen' || game.meta?.phase === 'answering';
   const showConferral =
@@ -91,6 +94,7 @@ export function PlayerPlay({ code, uid, game }: PlayerPlayProps) {
               <BuzzOpensIn
                 phase={game.meta?.phase}
                 buzzOpensAt={game.public?.buzzOpensAt}
+                extraWait={liveForPlayer && !buzzerLive}
                 className="text-2xl font-black text-gold"
               />
             </div>
@@ -101,10 +105,17 @@ export function PlayerPlay({ code, uid, game }: PlayerPlayProps) {
               code={code}
               uid={uid}
               clueKey={cellKey(clue.round, clue.cat, clue.row)}
-              live={liveForPlayer}
+              live={buzzerLive}
               cooldownSeconds={game.meta?.buzzCooldownSeconds}
               onBuzz={() => void run(() => buzz(code, uid))}
             />
+          ) : null}
+
+          {showBuzz && handicapMs > 0 && !teamLocked ? (
+            // Below the buzzer, so the buzzer does not move when this comes or goes.
+            <p className="mb-6 text-sm text-cream/80">
+              You&apos;re on a roll! Your buzzer turns gold {handicapMs / 1000} s later on this clue.
+            </p>
           ) : null}
 
           {isAnswering ? (

@@ -11,9 +11,11 @@ import {
 } from 'firebase/database';
 
 import {
+  BUZZ_HANDICAP_STEP_MS,
   CATEGORY_COUNT,
   DEFAULT_BUZZ_COOLDOWN_SECONDS,
   DEFAULT_BUZZ_DELAY_SECONDS,
+  DEFAULT_BUZZ_HANDICAP_SECONDS,
   DEFAULT_MAX_PLAYERS,
   DEFAULT_TEAM_COUNT,
   DEVICE_ID_STORAGE_KEY,
@@ -22,6 +24,7 @@ import {
   HOST_DEVICE_STALE_MS,
   MAX_BUZZ_COOLDOWN_SECONDS,
   MAX_BUZZ_DELAY_SECONDS,
+  MAX_BUZZ_HANDICAP_SECONDS,
   MAX_PLAYERS_FFA,
   MAX_PLAYERS_TEAMS,
   LAST_TRUMPET_DISPLAYED_KEY,
@@ -29,6 +32,7 @@ import {
   MAX_TEAMS,
   MIN_BUZZ_COOLDOWN_SECONDS,
   MIN_BUZZ_DELAY_SECONDS,
+  MIN_BUZZ_HANDICAP_SECONDS,
   MIN_PLAYERS,
   MIN_TEAMS,
   ROOM_CODE_CHARS,
@@ -110,6 +114,38 @@ export function clampBuzzCooldownSeconds(value: unknown): number {
   const parsed = Math.trunc(Number(value));
   if (!Number.isFinite(parsed)) return DEFAULT_BUZZ_COOLDOWN_SECONDS;
   return clamp(parsed, MIN_BUZZ_COOLDOWN_SECONDS, MAX_BUZZ_COOLDOWN_SECONDS);
+}
+
+/** Rounded to tenths of a second. */
+export function clampBuzzHandicapSeconds(value: unknown): number {
+  const parsed = Math.round(Number(value) * 10) / 10;
+  if (!Number.isFinite(parsed)) return DEFAULT_BUZZ_HANDICAP_SECONDS;
+  return clamp(parsed, MIN_BUZZ_HANDICAP_SECONDS, MAX_BUZZ_HANDICAP_SECONDS);
+}
+
+/**
+ * Extra ms each player waits before their buzzer goes live, by uid. Players without a wait are left out.
+ * Only whole answers above the average count, so waits go up in full steps.
+ * The average is over the team's connected players, so every team keeps someone connected with no wait.
+ * A disconnected player gets the same wait as if connected, so dropping out as a clue opens does not avoid it.
+ */
+export function buzzHandicaps(game: Pick<GameState, 'meta' | 'public' | 'players' | 'teams'>): Record<string, number> {
+  const maxMs = clampBuzzHandicapSeconds(game.meta.buzzHandicapMaxSeconds) * 1000;
+  if (game.meta.mode === 'ffa' || maxMs === 0) return {};
+
+  const correct = (uid: string) => game.public.correctBuzzes?.[uid] ?? 0;
+  return Object.fromEntries(
+    Object.values(game.teams ?? {}).flatMap((team) => {
+      const uids = Object.keys(team?.memberUids ?? {});
+      const aboveAverage = (uid: string) => {
+        const group = uids.filter((other) => other === uid || game.players?.[other]?.connected);
+        return correct(uid) - group.reduce((sum, other) => sum + correct(other), 0) / group.length;
+      };
+      return uids
+        .map((uid) => [uid, Math.min(maxMs, Math.floor(aboveAverage(uid)) * BUZZ_HANDICAP_STEP_MS)] as const)
+        .filter(([, ms]) => ms > 0);
+    }),
+  );
 }
 
 export function generateRoomCode(): string {
@@ -354,6 +390,7 @@ function snapshotWith(game: GameState, kind: UndoSnapshot['kind']): UndoSnapshot
     currentClue: game.public.currentClue ? { ...game.public.currentClue } : null,
     doublePortionWager: game.public.doublePortionWager ?? null,
     revealedAnswer: game.public.revealedAnswer ?? null,
+    correctBuzzes: { ...(game.public.correctBuzzes ?? {}) },
   };
 }
 
@@ -707,6 +744,7 @@ export async function createGame(hostId: string, setData: QuestionSet, options: 
       buzzOnDelay: false,
       buzzDelaySeconds: DEFAULT_BUZZ_DELAY_SECONDS,
       buzzCooldownSeconds: DEFAULT_BUZZ_COOLDOWN_SECONDS,
+      buzzHandicapMaxSeconds: DEFAULT_BUZZ_HANDICAP_SECONDS,
       teamsLocked: false,
       updatedAt: createdAt,
       createdAt,
@@ -957,6 +995,17 @@ export async function setBuzzCooldownSeconds(code: string, hostId: string, secon
   });
 }
 
+/** Applies from the next clue: waits for an open clue are already set. */
+export async function setBuzzHandicapMaxSeconds(code: string, hostId: string, seconds: number): Promise<void> {
+  await runTransaction(ref(getRtdb(), gamePath(code)), (game: GameState | null) => {
+    if (!game) throw new Error('Room not found.');
+    assertHost(game, hostId);
+    game.meta.buzzHandicapMaxSeconds = clampBuzzHandicapSeconds(seconds);
+    game.meta.updatedAt = now();
+    return game;
+  });
+}
+
 export async function setTeamsLocked(code: string, hostId: string, locked: boolean): Promise<void> {
   const game = await readGame(code);
   if (!game) throw new Error('Room not found.');
@@ -1048,6 +1097,8 @@ export async function kickGhost(code: string, hostId: string, uid: string): Prom
 
   const updates: Record<string, unknown> = {
     [`players/${uid}`]: null,
+    [`public/correctBuzzes/${uid}`]: null,
+    [`public/buzzHandicaps/${uid}`]: null,
     'meta/updatedAt': now(),
   };
 
@@ -1196,6 +1247,7 @@ export async function openCell(
         currentClue: publicClue,
         buzz: null,
         buzzOpensAt,
+        buzzHandicaps: buzzHandicaps(game),
         lockouts: clearedFlags(game.public.lockouts),
         guessed: clearedFlags(game.public.guessed),
         doublePortionWager: null,
@@ -1273,6 +1325,10 @@ export async function judgeBuzz(code: string, hostId: string, correct: boolean):
     if (correct) {
       game.public.used = { ...(game.public.used ?? {}), [cellKey(clue.round, clue.cat, clue.row)]: true };
       game.public.controlPlayerId = buzzValue.playerId;
+      game.public.correctBuzzes = {
+        ...(game.public.correctBuzzes ?? {}),
+        [buzzValue.playerId]: (game.public.correctBuzzes?.[buzzValue.playerId] ?? 0) + 1,
+      };
       game.public.currentClue = null;
       game.meta.phase = nextBoardPhase(game);
     } else {
@@ -1464,6 +1520,7 @@ export async function undoLast(code: string, hostId: string): Promise<void> {
     game.public.currentClue = game.undo.currentClue ?? null;
     game.public.doublePortionWager = game.undo.doublePortionWager ?? null;
     game.public.revealedAnswer = game.undo.revealedAnswer ?? null;
+    game.public.correctBuzzes = game.undo.correctBuzzes ?? {};
     game.meta.phase = game.undo.phase;
     game.meta.round = game.undo.currentClue?.round ?? game.meta.round;
     game.meta.updatedAt = now();
@@ -1696,6 +1753,8 @@ export async function playAgain(code: string, hostId: string): Promise<void> {
       revealedAnswer: null,
       revealQueue: [],
       revealIndex: 0,
+      correctBuzzes: {},
+      buzzHandicaps: {},
     };
     game.undo = null;
     game.lastTrumpet = {};
