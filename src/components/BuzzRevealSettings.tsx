@@ -23,10 +23,12 @@ interface BuzzRevealSettingsProps {
   delaySeconds: number;
   cooldownSeconds: number;
   handicapMaxSeconds: number;
+  slowBuzzDiscount: boolean;
   onBuzzOnReveal: (enabled: boolean) => void;
   onBuzzOnDelay: (enabled: boolean, seconds: number) => void;
   onBuzzCooldown: (seconds: number) => void;
   onBuzzHandicapMax: (seconds: number) => void;
+  onSlowBuzzDiscount: (enabled: boolean) => void;
 }
 
 export function BuzzRevealSettings({
@@ -36,10 +38,12 @@ export function BuzzRevealSettings({
   delaySeconds,
   cooldownSeconds,
   handicapMaxSeconds,
+  slowBuzzDiscount,
   onBuzzOnReveal,
   onBuzzOnDelay,
   onBuzzCooldown,
   onBuzzHandicapMax,
+  onSlowBuzzDiscount,
 }: BuzzRevealSettingsProps) {
   const seconds = clampBuzzDelaySeconds(delaySeconds || DEFAULT_BUZZ_DELAY_SECONDS);
   const cooldown = clampBuzzCooldownSeconds(cooldownSeconds);
@@ -97,6 +101,18 @@ export function BuzzRevealSettings({
           className="w-20"
         />
         Early-buzz cooldown (seconds)
+      </label>
+      <label
+        className="flex cursor-pointer items-center gap-2 text-sm font-bold"
+        title="A wrong answer costs 10% of the clue value less for each full second buzzing has been open on the clue, down to half. Another round starts at half. Double Portion and The Last Trumpet are not affected."
+      >
+        <input
+          type="checkbox"
+          checked={slowBuzzDiscount}
+          onChange={(event) => onSlowBuzzDiscount(event.target.checked)}
+          className="size-4 accent-gold"
+        />
+        Smaller penalty for slower buzzes
       </label>
       {mode === 'teams' ? (
         <label

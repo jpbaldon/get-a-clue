@@ -14,6 +14,7 @@ import {
   generateRoomCode,
   isLastTrumpetPhase,
   isPlacedWager,
+  wrongAnswerCost,
 } from './game';
 
 describe('buzz timing limits', () => {
@@ -34,6 +35,51 @@ describe('buzz timing limits', () => {
       expect(clampBuzzHandicapSeconds(input)).toBe(expected);
     },
   );
+});
+
+describe('cost of a wrong answer', () => {
+  /** Ann buzzes on a $1000 clue, this many ms after buzzing opened. */
+  function buzzedAfter(ms: number) {
+    const game = makeGame();
+    game.public.currentClue = { round: 'round1', cat: 0, row: 4, text: 'clue', value: 1000, doublePortion: false };
+    game.public.buzzOpenedAt = 1_000_000;
+    game.public.buzz = { teamId: 'team1', playerId: 'ann', at: 1_000_000 + ms };
+    return game;
+  }
+  const cost = ({ meta, public: gamePublic }: ReturnType<typeof makeGame>) => wrongAnswerCost(meta, gamePublic);
+
+  it.each([[-500, 1000], [0, 1000], [999, 1000], [1000, 900], [3500, 700], [4999, 600], [5000, 500], [60_000, 500]])(
+    'after %s ms is $%s of $1000',
+    (ms, expected) => {
+      expect(cost(buzzedAfter(ms))).toBe(expected);
+    },
+  );
+
+  it('counts the time buzzing was open before the last wrong answer', () => {
+    const game = buzzedAfter(1500);
+    game.public.buzzOpenMsBefore = 1500;
+    expect(cost(game)).toBe(700);
+  });
+
+  it('is the same for a player with an extra wait', () => {
+    const game = buzzedAfter(2000);
+    game.public.buzzHandicaps = { ann: 2000 };
+    expect(cost(game)).toBe(800);
+  });
+
+  it('is the full value when turned off, or when the setting or opening time was never saved', () => {
+    const off = buzzedAfter(5000);
+    off.meta.slowBuzzDiscount = false;
+    expect(cost(off)).toBe(1000);
+
+    const oldRoom = buzzedAfter(5000);
+    Reflect.deleteProperty(oldRoom.meta, 'slowBuzzDiscount');
+    expect(cost(oldRoom)).toBe(1000);
+
+    const noOpening = buzzedAfter(5000);
+    Reflect.deleteProperty(noOpening.public, 'buzzOpenedAt');
+    expect(cost(noOpening)).toBe(1000);
+  });
 });
 
 describe('extra wait for top players', () => {

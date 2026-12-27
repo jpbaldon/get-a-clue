@@ -48,6 +48,13 @@ export const MIN_BUZZ_HANDICAP_SECONDS = 0;
 export const MAX_BUZZ_HANDICAP_SECONDS = 2;
 export const DEFAULT_BUZZ_HANDICAP_SECONDS = 0.5;
 
+/** A wrong answer costs this much less, as a percent of the clue value, for each full step buzzing has been open on the clue. */
+export const SLOW_BUZZ_STEP_MS = 1000;
+export const SLOW_BUZZ_STEP_PERCENT = 10;
+export const SLOW_BUZZ_MAX_PERCENT = 50;
+/** Once buzzing has been open this long, a wrong answer has reached its lowest cost. */
+export const SLOW_BUZZ_MAX_MS = (SLOW_BUZZ_MAX_PERCENT / SLOW_BUZZ_STEP_PERCENT) * SLOW_BUZZ_STEP_MS;
+
 export const TEAM_COLORS = [
   { id: '0', name: 'Blue', hex: '#3b82f6' },
   { id: '1', name: 'Gold', hex: '#e8c547' },

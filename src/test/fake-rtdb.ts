@@ -4,7 +4,7 @@
  *   vi.mock('firebase/database', () => import('@/test/fake-rtdb'));
  *
  * It copies the Realtime Database behavior the game depends on: null and empty objects are not stored,
- * undefined is rejected, updates can span several paths, and a transaction that throws writes nothing.
+ * undefined is rejected, server timestamps are filled in on write (from Date.now()), updates can span several paths, and a transaction that throws writes nothing.
  * It does not apply database.rules.json, and it does not retry transactions.
  */
 type Json = unknown;
@@ -36,6 +36,7 @@ function prune(value: Json, path: string): Json {
   if (Array.isArray(value)) {
     return value.length ? value.map((item, index) => prune(item, `${path}/${index}`)) : null;
   }
+  if ((value as Tree)['.sv'] === 'timestamp') return Date.now();
   const entries = Object.entries(value)
     .map(([key, child]) => [key, prune(child, `${path}/${key}`)] as const)
     .filter(([, child]) => child !== null);
@@ -68,6 +69,8 @@ function snapshot(path: string): FakeSnapshot {
 function notify(): void {
   [...listeners].forEach(({ path, callback }) => callback(snapshot(path)));
 }
+
+export const serverTimestamp = () => ({ '.sv': 'timestamp' });
 
 export const ref = (_db: unknown, path = ''): FakeRef => ({ path });
 
