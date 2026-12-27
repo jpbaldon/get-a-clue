@@ -1365,12 +1365,16 @@ export async function acknowledgeBuzz(code: string, hostId: string): Promise<voi
   });
 }
 
-export async function judgeBuzz(code: string, hostId: string, correct: boolean): Promise<void> {
+/** Judges `expected`, the buzz the host was looking at. Does nothing if that buzz is no longer the current one. */
+export async function judgeBuzz(code: string, hostId: string, correct: boolean, expected?: Buzz): Promise<void> {
+  let judged = false;
   await runTransaction(ref(getRtdb(), gamePath(code)), (game: GameState | null) => {
+    judged = false;
     if (!game) throw new Error('Room not found.');
     assertHost(game, hostId);
-    const clue = currentClue(game);
     const buzzValue = game.public.buzz;
+    if (expected && (buzzValue?.playerId !== expected.playerId || buzzValue.at !== expected.at)) return game;
+    const clue = currentClue(game);
     if (!buzzValue) throw new Error('No team has buzzed.');
     const team = game.teams[buzzValue.teamId];
     const undo = snapshotWith(game, correct ? 'correct' : 'incorrect');
@@ -1406,9 +1410,10 @@ export async function judgeBuzz(code: string, hostId: string, correct: boolean):
 
     game.undo = undo;
     game.meta.updatedAt = now();
+    judged = true;
     return game;
   });
-  if (correct) await clearConfer(code);
+  if (correct && judged) await clearConfer(code);
 }
 
 function nextBoardPhase(game: GameState): Phase {
@@ -1766,11 +1771,18 @@ export async function lockLastTrumpetAnswers(code: string, hostId: string): Prom
   });
 }
 
-export async function judgeLastTrumpet(code: string, hostId: string, correct: boolean): Promise<void> {
+/** Judges the team at `expectedIndex`, the one the host was looking at. Does nothing if the reveal has moved on. */
+export async function judgeLastTrumpet(
+  code: string,
+  hostId: string,
+  correct: boolean,
+  expectedIndex?: number,
+): Promise<void> {
   await runTransaction(ref(getRtdb(), gamePath(code)), (game: GameState | null) => {
     if (!game) throw new Error('Room not found.');
     assertHost(game, hostId);
     const index = game.public.revealIndex ?? 0;
+    if (expectedIndex !== undefined && expectedIndex !== index) return game;
     const entry = game.public.revealQueue?.[index];
     if (!entry) return game;
 

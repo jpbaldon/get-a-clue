@@ -165,6 +165,22 @@ describe('judging a regular clue', () => {
     expect(game().teams.team1.score).toBe(after);
   });
 
+  it('ignores a repeated tap once another team has buzzed', async () => {
+    start(makeGame({ team1: 1000, team2: 1000 }));
+    await open();
+    await buzz(CODE, 'ann');
+    const seen = game().public.buzz!;
+    await judgeBuzz(CODE, HOST, false, seen);
+    const after = scores();
+    await buzz(CODE, 'bob');
+
+    seed(`confer/${CODE}/team1/ann`, { text: 'kept' });
+    await judgeBuzz(CODE, HOST, true, seen);
+    expect(scores()).toEqual(after);
+    expect(game().public.buzz?.playerId).toBe('bob');
+    expect(peek(`confer/${CODE}/team1/ann`)).not.toBeNull();
+  });
+
   it('needs a buzz', async () => {
     start(makeGame());
     await open();
@@ -582,6 +598,20 @@ describe('The Last Trumpet', () => {
     // A repeated tap after the last team changes nothing.
     await judgeLastTrumpet(CODE, HOST, true);
     expect(scores()).toEqual([1600, 0]);
+  });
+
+  it('judges each team once when a tap is repeated', async () => {
+    start(makeGame({ team1: 1000, team2: 400 }));
+    await startLastTrumpet(CODE, HOST);
+    await submitLastTrumpetWager(CODE, 'ann', 600);
+    await submitLastTrumpetWager(CODE, 'bob', 400);
+    await lockLastTrumpetWagers(CODE, HOST);
+    await lockLastTrumpetAnswers(CODE, HOST);
+
+    await judgeLastTrumpet(CODE, HOST, false, 0);
+    await judgeLastTrumpet(CODE, HOST, false, 0);
+    expect(scores()).toEqual([1000, 0]);
+    expect(game().public.revealIndex).toBe(1);
   });
 
   it('leaves out teams with no points', async () => {
