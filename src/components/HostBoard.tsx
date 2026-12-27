@@ -10,6 +10,7 @@ import {
   formatMoney,
   isLastTrumpetPhase,
   openCell,
+  wrongAnswerLoss,
   type BoardGameView,
 } from '@/lib/game';
 import type { RoundId } from '@/lib/types';
@@ -122,6 +123,12 @@ export function HostBoard({ code, hostId, game }: HostBoardProps) {
             >
               {answeringPlayer?.name ?? 'A contestant'} is answering
               {answeringTeam?.name ? ` for ${answeringTeam.name}` : ''}
+            </p>
+          ) : null}
+          {answeringFromBuzz && game.meta?.slowBuzzDiscount && game.public ? (
+            <p className="mt-2 shrink-0 text-[clamp(1rem,2vw,1.75rem)] font-bold leading-tight text-cream/80">
+              A wrong answer will cost this team{' '}
+              {formatMoney(wrongAnswerLoss({ meta: game.meta, public: game.public, teams: game.teams }))}
             </p>
           ) : null}
           {phase === 'answerRevealed' ? (

@@ -28,8 +28,10 @@ import {
   setBuzzHandicapMaxSeconds,
   setBuzzOnDelay,
   setBuzzOnReveal,
+  setSlowBuzzDiscount,
   startLastTrumpet,
   undoLast,
+  wrongAnswerLoss,
 } from '@/lib/game';
 import type { GameState, QuestionSet, RoundId } from '@/lib/types';
 
@@ -114,10 +116,12 @@ export function HostControl({ code, hostId, game, setData }: HostControlProps) {
               delaySeconds={game.meta.buzzDelaySeconds}
               cooldownSeconds={game.meta.buzzCooldownSeconds}
               handicapMaxSeconds={game.meta.buzzHandicapMaxSeconds}
+              slowBuzzDiscount={Boolean(game.meta.slowBuzzDiscount)}
               onBuzzOnReveal={(enabled) => void setBuzzOnReveal(code, hostId, enabled)}
               onBuzzOnDelay={(enabled, seconds) => void setBuzzOnDelay(code, hostId, enabled, seconds)}
               onBuzzCooldown={(seconds) => void setBuzzCooldownSeconds(code, hostId, seconds)}
               onBuzzHandicapMax={(seconds) => void setBuzzHandicapMaxSeconds(code, hostId, seconds)}
+              onSlowBuzzDiscount={(enabled) => void setSlowBuzzDiscount(code, hostId, enabled)}
             />
             <Button variant="secondary" disabled={!game.undo} onClick={() => void undoLast(code, hostId)}>
               Undo
@@ -189,6 +193,11 @@ export function HostControl({ code, hostId, game, setData }: HostControlProps) {
                 <p className="w-full text-lg text-cream/80">
                   Answering: {game.teams[buzz.teamId]?.name} via {game.players[buzz.playerId]?.name}
                 </p>
+                {game.meta.slowBuzzDiscount ? (
+                  <p className="w-full text-lg text-cream/80">
+                    A wrong answer will cost this team {formatMoney(wrongAnswerLoss(game))}
+                  </p>
+                ) : null}
                 <Button onClick={() => void judgeBuzz(code, hostId, true)}>Correct</Button>
                 <Button variant="danger" onClick={() => void judgeBuzz(code, hostId, false)}>
                   Incorrect

@@ -20,7 +20,9 @@ import {
   revealDoublePortionClue,
   revealSkip,
   setBuzzHandicapMaxSeconds,
+  setBuzzOnReveal,
   setDoublePortionWager,
+  setSlowBuzzDiscount,
   startLastTrumpet,
   submitLastTrumpetAnswer,
   submitLastTrumpetWager,
@@ -167,6 +169,130 @@ describe('judging a regular clue', () => {
     start(makeGame());
     await open();
     await expect(judgeBuzz(CODE, HOST, true)).rejects.toThrow('No team has buzzed');
+  });
+});
+
+describe('smaller penalty for slower buzzes', () => {
+  const wait = (ms: number) => vi.advanceTimersByTime(ms);
+
+  beforeEach(() => {
+    vi.useFakeTimers({ now: 1_000_000 });
+  });
+
+  it('takes less for a slow wrong answer, but pays a slow correct answer in full', async () => {
+    start(makeGame({ team1: 2000 }));
+    await open(4);
+    wait(3000);
+    await buzz(CODE, 'ann');
+    // Time spent answering does not count.
+    wait(10_000);
+    await judgeBuzz(CODE, HOST, false);
+    expect(scores()).toEqual([1300, 0]);
+
+    await answer('bob', true);
+    expect(scores()).toEqual([1300, 1000]);
+  });
+
+  it('pauses while someone answers, then carries on when buzzing reopens', async () => {
+    start(makeGame({ team1: 2000, team2: 2000 }));
+    await open(4);
+    wait(1500);
+    await buzz(CODE, 'ann');
+    wait(10_000);
+    await judgeBuzz(CODE, HOST, false);
+    wait(1500);
+    await answer('bob', false);
+    expect(scores()).toEqual([1100, 1300]);
+  });
+
+  it('starts at the full cost again on the next clue', async () => {
+    start(makeGame({ team1: 2000, team2: 2000 }));
+    await open(4);
+    wait(3000);
+    await answer('ann', false);
+    await answer('bob', true);
+    await open(4, 1);
+    await answer('bob', false);
+    expect(scores()).toEqual([1300, 2000]);
+  });
+
+  it.each([
+    { name: 'opens buzzing', openNow: () => openBuzzing(CODE, HOST) },
+    { name: 'turns on buzzing on reveal', openNow: () => setBuzzOnReveal(CODE, HOST, true) },
+  ])('starts the clock when the host $name, not when the clue appears', async ({ openNow }) => {
+    const state = makeGame({ team1: 2000 });
+    state.meta.buzzOnReveal = false;
+    start(state);
+    await open(4);
+    expect(game().public.buzzOpenedAt).toBeUndefined();
+    wait(8000);
+    await openNow();
+    wait(1000);
+    await answer('ann', false);
+    expect(scores()).toEqual([1100, 0]);
+  });
+
+  it('carries on when a removed player held the buzz', async () => {
+    const state = makeGame({ team2: 2000 });
+    state.players.abe.connected = false;
+    start(state);
+    await open(4);
+    wait(2000);
+    await buzz(CODE, 'abe');
+    await acknowledgeBuzz(CODE, HOST);
+    wait(5000);
+    await kickGhost(CODE, HOST, 'abe');
+    wait(1000);
+    await answer('bob', false);
+    expect(scores()).toEqual([0, 1300]);
+  });
+
+  it('refunds the smaller penalty for another round, which starts at the lowest cost', async () => {
+    start(makeGame({ team1: 2000, team2: 2000 }));
+    await open(4);
+    wait(1000);
+    await answer('ann', false);
+    wait(1000);
+    await answer('bob', false);
+    expect(scores()).toEqual([1100, 1200]);
+
+    await anotherRound(CODE, HOST);
+    expect(scores()).toEqual([2000, 2000]);
+    await answer('ann', false);
+    await answer('bob', false);
+    expect(scores()).toEqual([1500, 1500]);
+  });
+
+  it.each([true, false])('costs the same when judged again after undoing (first judged correct: %s)', async (first) => {
+    start(makeGame({ team1: 2000 }));
+    await open(4);
+    wait(2000);
+    await answer('ann', first);
+    wait(9000);
+    await undoLast(CODE, HOST);
+    await judgeBuzz(CODE, HOST, false);
+    expect(scores()).toEqual([1200, 0]);
+  });
+
+  it('does not go back up when undo reopens buzzing', async () => {
+    start(makeGame({ team1: 2000 }));
+    await open(4);
+    wait(3000);
+    await revealSkip(CODE, HOST);
+    await undoLast(CODE, HOST);
+    await answer('ann', false);
+    expect(scores()).toEqual([1300, 0]);
+  });
+
+  it('can be turned off, by the host only', async () => {
+    start(makeGame({ team1: 2000 }));
+    await expect(setSlowBuzzDiscount(CODE, 'ann', false)).rejects.toThrow('Only the host');
+    await open(4);
+    wait(5000);
+    await buzz(CODE, 'ann');
+    await setSlowBuzzDiscount(CODE, HOST, false);
+    await judgeBuzz(CODE, HOST, false);
+    expect(scores()).toEqual([1000, 0]);
   });
 });
 

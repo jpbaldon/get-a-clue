@@ -55,6 +55,7 @@ export interface PublicClue {
 export interface Buzz {
   teamId: string;
   playerId: string;
+  /** Server time, so it can be compared with `buzzOpenedAt`. */
   at: number;
 }
 
@@ -108,6 +109,8 @@ export interface GameMeta {
   buzzCooldownSeconds: number;
   /** Team games: the longest extra wait, in seconds, for players who out-buzz their teammates. 0 turns it off. */
   buzzHandicapMaxSeconds: number;
+  /** Wrong answers on regular clues cost less the longer buzzing had been open on the clue. */
+  slowBuzzDiscount: boolean;
   /** Lobby: contestants cannot change teams. Host and auto-balance still can. */
   teamsLocked: boolean;
   updatedAt: number;
@@ -121,6 +124,10 @@ export interface GamePublic {
   buzz: Buzz | null;
   /** Epoch ms when delayed buzzing should open. Null if no delay is running. */
   buzzOpensAt: number | null;
+  /** Server time when buzzing last opened. */
+  buzzOpenedAt?: number | null;
+  /** How long buzzing was open on this clue before `buzzOpenedAt`, in ms. Time spent answering is left out. */
+  buzzOpenMsBefore?: number | null;
   lockouts: Record<string, boolean>;
   guessed: Record<string, boolean>;
   /**
@@ -159,6 +166,8 @@ export interface UndoSnapshot {
   currentClue: PublicClue | null;
   doublePortionWager: number | null;
   revealedAnswer: string | null;
+  buzzOpenedAt?: number | null;
+  buzzOpenMsBefore?: number | null;
   correctBuzzes?: Record<string, number>;
 }
 

@@ -54,6 +54,10 @@ pnpm test:watch
 
 In team games, a player who has answered more buzz-ins correctly than their connected teammates' average waits slightly longer for a live buzzer: 0.1 seconds for each full correct answer above the average. The host sets the longest wait (0.5 seconds by default, or off). Someone on every team always has no extra wait. Waits are set when a clue opens and do not change during it. Free-for-all games have no extra wait.
 
+## Smaller Penalty for Slower Buzzes
+
+On regular clues, a wrong answer costs less the later the player buzzed. It costs the full clue value during the first second after buzzing opens, then 10% of the value less for each further full second, down to half. The clock pauses while someone answers and carries on when buzzing reopens, so a later buzz never costs more than an earlier one. If the host starts another round on the same clue, a wrong answer costs half from the start. The clock is the same for everyone, including top players with an extra wait. After a buzz, the board and the host controls show what a wrong answer will cost. Correct answers always earn the full value. The host can turn this off.
+
 ## Testing
 
 Unit tests use [Vitest](https://vitest.dev) and sit beside the code they cover, as `*.test.ts` or `*.test.tsx`. They cover the game rules (buzzing, scoring, refunds, undo, wagers), the lobby, question sets, and the buzz button and its timers.

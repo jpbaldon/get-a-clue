@@ -6,6 +6,7 @@ import {
   ref,
   remove,
   runTransaction,
+  serverTimestamp,
   set,
   update,
 } from 'firebase/database';
@@ -40,6 +41,10 @@ import {
   ROUND1_VALUES,
   ROUND2_VALUES,
   ROW_COUNT,
+  SLOW_BUZZ_MAX_MS,
+  SLOW_BUZZ_MAX_PERCENT,
+  SLOW_BUZZ_STEP_MS,
+  SLOW_BUZZ_STEP_PERCENT,
   STALE_MS,
   TEAM_COLORS,
   WAGER_FLOOR,
@@ -95,6 +100,11 @@ function now(): number {
   return Date.now();
 }
 
+/** A placeholder the database replaces with its own clock. Use it for times compared across devices. */
+function serverNow(): number {
+  return serverTimestamp() as unknown as number;
+}
+
 function clamp(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, value));
 }
@@ -146,6 +156,39 @@ export function buzzHandicaps(game: Pick<GameState, 'meta' | 'public' | 'players
         .filter(([, ms]) => ms > 0);
     }),
   );
+}
+
+/** How long buzzing had been open on this clue when the current buzz came, in ms. Pauses while someone answers. */
+function buzzOpenMs(gamePublic: Pick<GamePublic, 'buzz' | 'buzzOpenedAt' | 'buzzOpenMsBefore'>): number {
+  const before = gamePublic.buzzOpenMsBefore ?? 0;
+  if (!gamePublic.buzz || !gamePublic.buzzOpenedAt) return before;
+  return before + Math.max(0, gamePublic.buzz.at - gamePublic.buzzOpenedAt);
+}
+
+/**
+ * Points a wrong answer to the current buzz takes away, before the score is cut off at 0.
+ * Extra waits for top players do not matter here: everyone's clock starts when buzzing opens.
+ */
+export function wrongAnswerCost(
+  meta: Pick<GameMeta, 'slowBuzzDiscount'>,
+  gamePublic: Pick<GamePublic, 'currentClue' | 'buzz' | 'buzzOpenedAt' | 'buzzOpenMsBefore'>,
+): number {
+  const value = gamePublic.currentClue?.value ?? 0;
+  if (!meta.slowBuzzDiscount || !gamePublic.buzz || !gamePublic.buzzOpenedAt) return value;
+
+  const steps = Math.floor(buzzOpenMs(gamePublic) / SLOW_BUZZ_STEP_MS);
+  const percent = Math.min(SLOW_BUZZ_MAX_PERCENT, steps * SLOW_BUZZ_STEP_PERCENT);
+  return (value * (100 - percent)) / 100;
+}
+
+/** Points the answering team would really lose: a score never drops below 0. */
+export function wrongAnswerLoss(game: {
+  meta: Parameters<typeof wrongAnswerCost>[0];
+  public: Parameters<typeof wrongAnswerCost>[1];
+  teams: Record<string, Pick<Team, 'score'>>;
+}): number {
+  const score = game.teams[game.public.buzz?.teamId ?? '']?.score ?? 0;
+  return Math.min(wrongAnswerCost(game.meta, game.public), score);
 }
 
 export function generateRoomCode(): string {
@@ -390,6 +433,8 @@ function snapshotWith(game: GameState, kind: UndoSnapshot['kind']): UndoSnapshot
     currentClue: game.public.currentClue ? { ...game.public.currentClue } : null,
     doublePortionWager: game.public.doublePortionWager ?? null,
     revealedAnswer: game.public.revealedAnswer ?? null,
+    buzzOpenedAt: game.public.buzzOpenedAt ?? null,
+    buzzOpenMsBefore: game.public.buzzOpenMsBefore ?? null,
     correctBuzzes: { ...(game.public.correctBuzzes ?? {}) },
   };
 }
@@ -745,6 +790,7 @@ export async function createGame(hostId: string, setData: QuestionSet, options: 
       buzzDelaySeconds: DEFAULT_BUZZ_DELAY_SECONDS,
       buzzCooldownSeconds: DEFAULT_BUZZ_COOLDOWN_SECONDS,
       buzzHandicapMaxSeconds: DEFAULT_BUZZ_HANDICAP_SECONDS,
+      slowBuzzDiscount: true,
       teamsLocked: false,
       updatedAt: createdAt,
       createdAt,
@@ -968,6 +1014,7 @@ export async function setBuzzOnReveal(code: string, hostId: string, enabled: boo
       game.meta.phase = 'buzzOpen';
       game.public.buzz = null;
       game.public.buzzOpensAt = null;
+      game.public.buzzOpenedAt = serverNow();
     }
     return game;
   });
@@ -1001,6 +1048,16 @@ export async function setBuzzHandicapMaxSeconds(code: string, hostId: string, se
     if (!game) throw new Error('Room not found.');
     assertHost(game, hostId);
     game.meta.buzzHandicapMaxSeconds = clampBuzzHandicapSeconds(seconds);
+    game.meta.updatedAt = now();
+    return game;
+  });
+}
+
+export async function setSlowBuzzDiscount(code: string, hostId: string, enabled: boolean): Promise<void> {
+  await runTransaction(ref(getRtdb(), gamePath(code)), (game: GameState | null) => {
+    if (!game) throw new Error('Room not found.');
+    assertHost(game, hostId);
+    game.meta.slowBuzzDiscount = enabled;
     game.meta.updatedAt = now();
     return game;
   });
@@ -1122,6 +1179,8 @@ export async function kickGhost(code: string, hostId: string, uid: string): Prom
 
   if (game.public?.buzz?.playerId === uid) {
     updates['public/buzz'] = null;
+    updates['public/buzzOpenedAt'] = serverNow();
+    updates['public/buzzOpenMsBefore'] = buzzOpenMs(game.public);
     if (game.meta.phase === 'answering') updates['meta/phase'] = 'buzzOpen';
   }
 
@@ -1247,6 +1306,8 @@ export async function openCell(
         currentClue: publicClue,
         buzz: null,
         buzzOpensAt,
+        buzzOpenedAt: phase === 'buzzOpen' ? serverNow() : null,
+        buzzOpenMsBefore: null,
         buzzHandicaps: buzzHandicaps(game),
         lockouts: clearedFlags(game.public.lockouts),
         guessed: clearedFlags(game.public.guessed),
@@ -1272,6 +1333,7 @@ export async function openBuzzing(code: string, hostId: string): Promise<void> {
     'meta/updatedAt': now(),
     'public/buzz': null,
     'public/buzzOpensAt': null,
+    'public/buzzOpenedAt': serverNow(),
   });
 }
 
@@ -1288,7 +1350,7 @@ export async function buzz(code: string, uid: string): Promise<void> {
 
   await runTransaction(ref(getRtdb(), gamePath(code, 'public/buzz')), (current: Buzz | null) => {
     if (current) return current;
-    return { teamId: player.teamId, playerId: uid, at: now() };
+    return { teamId: player.teamId, playerId: uid, at: serverNow() };
   });
 }
 
@@ -1312,7 +1374,8 @@ export async function judgeBuzz(code: string, hostId: string, correct: boolean):
     if (!buzzValue) throw new Error('No team has buzzed.');
     const team = game.teams[buzzValue.teamId];
     const undo = snapshotWith(game, correct ? 'correct' : 'incorrect');
-    const score = applyScore(team.score, correct ? clue.value : -clue.value);
+    const score = applyScore(team.score, correct ? clue.value : -wrongAnswerCost(game.meta, game.public));
+    const openMs = buzzOpenMs(game.public);
 
     game.teams[buzzValue.teamId] = { ...team, score };
     game.public.guessed = { ...(game.public.guessed ?? {}), [buzzValue.teamId]: true };
@@ -1336,6 +1399,8 @@ export async function judgeBuzz(code: string, hostId: string, correct: boolean):
         ...(game.public.deductions ?? {}),
         [buzzValue.teamId]: Math.max(0, team.score - score),
       };
+      game.public.buzzOpenedAt = serverNow();
+      game.public.buzzOpenMsBefore = openMs;
       game.meta.phase = 'buzzOpen';
     }
 
@@ -1419,6 +1484,9 @@ export async function anotherRound(code: string, hostId: string): Promise<void> 
     game.public.guessed = clearedFlags(game.public.guessed);
     game.public.buzz = null;
     game.public.buzzOpensAt = null;
+    game.public.buzzOpenedAt = serverNow();
+    // Every team has already guessed, so another round always starts at the lowest cost.
+    game.public.buzzOpenMsBefore = SLOW_BUZZ_MAX_MS;
     game.meta.phase = 'buzzOpen';
     game.meta.updatedAt = now();
     return game;
@@ -1515,6 +1583,8 @@ export async function undoLast(code: string, hostId: string): Promise<void> {
     game.public.lockouts = game.undo.lockouts ?? {};
     game.public.guessed = game.undo.guessed ?? {};
     game.public.buzz = game.undo.buzz ?? null;
+    game.public.buzzOpenedAt = game.undo.buzzOpenedAt ?? null;
+    game.public.buzzOpenMsBefore = game.undo.buzzOpenMsBefore ?? null;
     game.public.controlPlayerId = game.undo.controlPlayerId;
     game.public.used = game.undo.used ?? {};
     game.public.currentClue = game.undo.currentClue ?? null;
@@ -1744,6 +1814,8 @@ export async function playAgain(code: string, hostId: string): Promise<void> {
       controlPlayerId: pickRoundOneControl(game),
       buzz: null,
       buzzOpensAt: null,
+      buzzOpenedAt: null,
+      buzzOpenMsBefore: null,
       lockouts: clearedFlags(game.public.lockouts),
       guessed: clearedFlags(game.public.guessed),
       doublePortionWager: null,

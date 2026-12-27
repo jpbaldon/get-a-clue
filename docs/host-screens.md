@@ -12,7 +12,7 @@ That includes:
 - The Last Trumpet clue until wagers are locked (`public.lastTrumpetClue` stays null in the wager phase)
 - The Last Trumpet answer before the host reveals a team
 - Which cells are Double Portion, until that cell is opened (then it is public)
-- Host judging controls (Correct / Incorrect / Reveal / Undo / Open buzzing / buzz-on-reveal / buzz-after-delay / early-buzz cooldown / longest extra wait for top players)
+- Host judging controls (Correct / Incorrect / Reveal / Undo / Open buzzing / buzz-on-reveal / buzz-after-delay / early-buzz cooldown / longest extra wait for top players / smaller penalty for slower buzzes)
 - Host Remove for offline contestants (ghosts who left a device and may rejoin under a new name)
 - Host-only data from `hostOnly` (answers, Double Portion map)
 
@@ -41,4 +41,4 @@ Hosts do not choose Double Portion cells in the set editor. At game start (and P
 
 ## Board layout
 
-The Discord board must show the **entire** 6×5 grid (plus category headers) in the viewport without page scroll. In the lobby it shows the room code and contestant teams. Prefer `dvh` + a filling CSS grid. Compact scores. When a clue is open, replace the grid with the public clue (and Double Portion label only if this clue is one). When the host reveals the answer, keep that clue up and show the public answer until the host continues.
+The Discord board must show the **entire** 6×5 grid (plus category headers) in the viewport without page scroll. In the lobby it shows the room code and contestant teams. Prefer `dvh` + a filling CSS grid. Compact scores. When a clue is open, replace the grid with the public clue (and Double Portion label only if this clue is one). When the host reveals the answer, keep that clue up and show the public answer until the host continues. While someone is answering a buzz, the board may show what a wrong answer will cost.
