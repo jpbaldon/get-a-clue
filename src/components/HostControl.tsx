@@ -9,7 +9,9 @@ import { useRevealDoublePortionClue } from '@/hooks/useRevealDoublePortionClue';
 import { CATEGORY_COUNT, LAST_TRUMPET, ROUND1_LABEL, ROUND2_LABEL, ROW_COUNT } from '@/lib/constants';
 import {
   acknowledgeBuzz,
+  adjustTeamScore,
   anotherRound,
+  canAdjustScores,
   canStartLastTrumpet,
   clueCategory,
   dismissRevealedClue,
@@ -42,6 +44,7 @@ import { Board } from './Board';
 import { BuzzOpensIn } from './BuzzOpensIn';
 import { BuzzRevealSettings } from './BuzzRevealSettings';
 import { ConfirmDialog } from './Dialog';
+import { AdjustScoreDialog } from './host/AdjustScoreDialog';
 import { CluePanel } from './host/CluePanel';
 import { GameOverPanel } from './host/GameOverPanel';
 import { HostActionBar, JudgeButtons } from './host/HostActionBar';
@@ -60,7 +63,7 @@ interface HostControlProps {
   setData: QuestionSet;
 }
 
-type OpenDialog = 'menu' | 'startLastTrumpet' | 'lockLastTrumpet' | 'endGame' | null;
+type OpenDialog = 'menu' | 'startLastTrumpet' | 'lockLastTrumpet' | 'endGame' | { adjustTeamId: string } | null;
 
 const UNDO_NAMES: Record<UndoSnapshot['kind'], string> = {
   correct: 'Correct',
@@ -256,7 +259,10 @@ export function HostControl({ code, hostId, game, setData }: HostControlProps) {
 
       <div className="grid flex-1 content-start gap-4 lg:grid-cols-[minmax(0,1fr)_18rem] lg:grid-rows-[auto_1fr]">
         <div className="lg:col-start-2 lg:row-start-1">
-          <HostScores game={game} />
+          <HostScores
+            game={game}
+            onAdjust={canAdjustScores(phase) ? (teamId) => setDialog({ adjustTeamId: teamId }) : undefined}
+          />
         </div>
         <div className="min-w-0 space-y-4 lg:col-start-1 lg:row-span-2 lg:row-start-1">
           {phase === 'board' && categories?.length && values?.length ? (
@@ -331,6 +337,15 @@ export function HostControl({ code, hostId, game, setData }: HostControlProps) {
             onSlowBuzzDiscount={(enabled) => void save(() => setSlowBuzzDiscount(code, hostId, enabled))}
           />
         </HostMenu>
+      ) : null}
+
+      {dialog && typeof dialog === 'object' ? (
+        <AdjustScoreDialog
+          game={game}
+          teamId={dialog.adjustTeamId}
+          onAdjust={(delta) => void run(() => adjustTeamScore(code, hostId, dialog.adjustTeamId, delta))}
+          onClose={closeDialog}
+        />
       ) : null}
 
       {dialog === 'startLastTrumpet' ? (

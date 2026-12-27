@@ -2,10 +2,12 @@ import type { GameState } from '@/lib/types';
 
 interface HostScoresProps {
   game: GameState;
+  /** Left out when scores cannot be changed. */
+  onAdjust?: (teamId: string) => void;
 }
 
 /** Name and score only on phones, where space is short. Wide screens also list each team's players. */
-export function HostScores({ game }: HostScoresProps) {
+export function HostScores({ game, onAdjust }: HostScoresProps) {
   return (
     <ul aria-label="Scores" className="grid grid-cols-3 gap-2 lg:grid-cols-1">
       {Object.entries(game.teams ?? {}).map(([teamId, team]) => {
@@ -16,7 +18,7 @@ export function HostScores({ game }: HostScoresProps) {
         return (
           <li
             key={teamId}
-            className={`min-w-0 rounded-xl border px-3 py-2 ${
+            className={`relative min-w-0 rounded-xl border px-3 py-2 ${
               hasControl ? 'border-gold bg-gold/10' : 'border-cream/15 bg-white/5'
             }`}
           >
@@ -34,6 +36,15 @@ export function HostScores({ game }: HostScoresProps) {
                 </li>
               ))}
             </ul>
+            {onAdjust ? (
+              <button
+                type="button"
+                aria-label={`Adjust score for ${team.name}`}
+                title="Adjust score"
+                onClick={() => onAdjust(teamId)}
+                className="absolute inset-0 cursor-pointer rounded-xl transition hover:bg-white/10"
+              />
+            ) : null}
           </li>
         );
       })}

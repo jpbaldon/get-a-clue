@@ -5,6 +5,7 @@ import { CODE, HOST, makeGame, usedCells } from '@/test/fixtures';
 
 import {
   acknowledgeBuzz,
+  adjustTeamScore,
   anotherRound,
   buzz,
   dismissRevealedClue,
@@ -476,6 +477,38 @@ describe('undo', () => {
     await undoLast(CODE, HOST);
     await undoLast(CODE, HOST);
     expect(scores()).toEqual([800, 1000]);
+  });
+});
+
+describe('adjusting a score', () => {
+  it('adds or takes away points, but never goes below $0', async () => {
+    start(makeGame({ team1: 800, team2: 400 }));
+    await adjustTeamScore(CODE, HOST, 'team1', -200);
+    await adjustTeamScore(CODE, HOST, 'team2', 150);
+    expect(scores()).toEqual([600, 550]);
+    await adjustTeamScore(CODE, HOST, 'team1', -5000);
+    expect(scores()).toEqual([0, 550]);
+  });
+
+  it('is kept when an earlier judgment is undone', async () => {
+    start(makeGame({ team1: 800, team2: 400 }));
+    await open();
+    await answer('ann', true);
+    await adjustTeamScore(CODE, HOST, 'team2', 100);
+    await adjustTeamScore(CODE, HOST, 'team1', -300);
+    expect(scores()).toEqual([700, 500]);
+    await undoLast(CODE, HOST);
+    expect(scores()).toEqual([500, 500]);
+  });
+
+  it('is for the host only, in whole points, and not while wagers depend on it', async () => {
+    start(makeGame({ team1: 800, team2: 400 }));
+    await expect(adjustTeamScore(CODE, 'ann', 'team1', 100)).rejects.toThrow('Only the host');
+    await expect(adjustTeamScore(CODE, HOST, 'team1', 0.5)).rejects.toThrow('whole number');
+    await expect(adjustTeamScore(CODE, HOST, 'team9', 100)).rejects.toThrow('Team not found');
+    await startLastTrumpet(CODE, HOST);
+    await expect(adjustTeamScore(CODE, HOST, 'team1', 100)).rejects.toThrow('right now');
+    expect(scores()).toEqual([800, 400]);
   });
 });
 

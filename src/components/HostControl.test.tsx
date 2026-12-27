@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { MIN_LOCK_MS } from '@/hooks/useHostAction';
 import {
+  adjustTeamScore,
   judgeBuzz,
   judgeLastTrumpet,
   lockLastTrumpetWagers,
@@ -21,6 +22,7 @@ vi.mock('@/lib/game', async (importOriginal) => {
   return {
     ...(await importOriginal<typeof import('@/lib/game')>()),
     acknowledgeBuzz: done(),
+    adjustTeamScore: done(),
     judgeBuzz: done(),
     judgeLastTrumpet: done(),
     lockLastTrumpetWagers: done(),
@@ -226,6 +228,29 @@ describe('undo', () => {
     };
     rerender(show(structuredClone(game)));
     expect(button(/^Undo.*Incorrect, Team 2/).disabled).toBe(false);
+  });
+});
+
+describe('adjusting a score', () => {
+  it('asks for confirmation, showing the score before and after', () => {
+    render(show(clueGame()));
+    tap('Adjust score for Team 1');
+    expect(button('Next').disabled).toBe(true);
+    tap('Subtract');
+    fireEvent.change(screen.getByLabelText('Points'), { target: { value: '200' } });
+    tap('Next');
+    expect(adjustTeamScore).not.toHaveBeenCalled();
+    expect(screen.queryByText('Team 1: $800 → $600')).not.toBeNull();
+    tap('Change score');
+    expect(adjustTeamScore).toHaveBeenCalledExactlyOnceWith(CODE, HOST, 'team1', -200);
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('is not offered while wagers depend on the score', () => {
+    const game = makeGame({ team1: 800 });
+    game.meta.phase = 'lastTrumpetWager';
+    render(show(game));
+    expect(screen.queryByRole('button', { name: /Adjust score/ })).toBeNull();
   });
 });
 

@@ -110,7 +110,7 @@ function clamp(value: number, min: number, max: number): number {
 }
 
 /** Team scores never drop below 0. */
-function applyScore(score: number, delta: number): number {
+export function applyScore(score: number, delta: number): number {
   return Math.max(0, score + delta);
 }
 
@@ -1794,6 +1794,28 @@ export async function judgeLastTrumpet(
     };
     game.public.revealIndex = index + 1;
     game.meta.phase = index + 1 >= game.public.revealQueue.length ? 'ended' : 'lastTrumpetReveal';
+    game.meta.updatedAt = now();
+    return game;
+  });
+}
+
+/** Wagers depend on the score, so it must not move while The Last Trumpet collects wagers and answers. */
+export function canAdjustScores(phase: Phase | undefined): boolean {
+  return Boolean(phase) && phase !== 'lobby' && phase !== 'lastTrumpetWager' && phase !== 'lastTrumpetAnswer';
+}
+
+/** Lets the host correct a mistake. Undo skips over it: undoing an earlier judgment keeps the correction. */
+export async function adjustTeamScore(code: string, hostId: string, teamId: string, delta: number): Promise<void> {
+  if (!Number.isSafeInteger(delta)) throw new Error('Enter a whole number of points.');
+  await runTransaction(ref(getRtdb(), gamePath(code)), (game: GameState | null) => {
+    if (!game) throw new Error('Room not found.');
+    assertHost(game, hostId);
+    if (!canAdjustScores(game.meta.phase)) throw new Error('Scores cannot change right now.');
+    const team = game.teams?.[teamId];
+    if (!team) throw new Error('Team not found.');
+    team.score = applyScore(team.score, delta);
+    const undoScore = game.undo?.scores?.[teamId];
+    if (game.undo && undoScore !== undefined) game.undo.scores[teamId] = applyScore(undoScore, delta);
     game.meta.updatedAt = now();
     return game;
   });
