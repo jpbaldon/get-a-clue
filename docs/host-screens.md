@@ -12,7 +12,7 @@ That includes:
 - The Last Trumpet clue until wagers are locked (`public.lastTrumpetClue` stays null in the wager phase)
 - The Last Trumpet answer before the host reveals a team
 - Which cells are Double Portion, until that cell is opened (then it is public)
-- Host judging controls (Correct / Incorrect / Reveal / Undo / Open buzzing / buzz-on-reveal / buzz-after-delay / early-buzz cooldown / longest extra wait for top players / smaller penalty for slower buzzes)
+- Host judging controls (Correct / Incorrect / Reveal / Undo and what it would undo / Open buzzing / buzz-on-reveal / buzz-after-delay / early-buzz cooldown / longest extra wait for top players / smaller penalty for slower buzzes)
 - Host Remove for offline contestants (ghosts who left a device and may rejoin under a new name)
 - Host-only data from `hostOnly` (answers, Double Portion map)
 
@@ -28,6 +28,14 @@ The same Google host signs in on **two different browsers/devices** (`localStora
 | Controls | `/host/[code]/control` | Answers, judging, lobby settings, and the same cell picker. |
 
 `/host/[code]` is pairing: copy both URLs, claim one role per device. Do not start the game until both roles have fresh heartbeats from different device ids.
+
+## Controls layout
+
+The controls are used on phones and laptops. The next action always sits in the bar at the bottom. During a clue, Correct and Incorrect keep their place and are disabled when there is nothing to judge: never hide them or put another button there. Rarely used settings, starting The Last Trumpet and ending the game live in the game menu.
+
+Run host actions through `useHostAction`, which drops double taps and shows errors. Pass judging functions the buzz or team the host was looking at, so a late tap cannot judge a different one.
+
+## Opening cells
 
 Cell clicks are allowed on **both** host screens. The board still must not render unrevealed answers or unused Double Portion marks.
 

@@ -32,23 +32,27 @@ export function TextField({ className = '', ...props }: InputHTMLAttributes<HTML
 export function PageShell({
   children,
   showSetsLink = true,
+  showHeader = true,
 }: {
   children: ReactNode;
   showSetsLink?: boolean;
+  showHeader?: boolean;
 }) {
   return (
     <main className="min-h-screen bg-navy text-cream">
       <div className="mx-auto flex min-h-screen w-full max-w-7xl flex-col px-4 py-6">
-        <header className="mb-6 flex flex-wrap items-center justify-between gap-3">
-          <Link prefetch={false} href="/" className="text-3xl font-black tracking-wide text-gold">
-            Get a Clue
-          </Link>
-          {showSetsLink ? (
-            <Link prefetch={false} href="/sets" className="rounded-lg border border-cream/20 px-3 py-2 text-sm hover:bg-white/10">
-              Question Sets
+        {showHeader ? (
+          <header className="mb-6 flex flex-wrap items-center justify-between gap-3">
+            <Link prefetch={false} href="/" className="text-3xl font-black tracking-wide text-gold">
+              Get a Clue
             </Link>
-          ) : null}
-        </header>
+            {showSetsLink ? (
+              <Link prefetch={false} href="/sets" className="rounded-lg border border-cream/20 px-3 py-2 text-sm hover:bg-white/10">
+                Question Sets
+              </Link>
+            ) : null}
+          </header>
+        ) : null}
         {children}
       </div>
     </main>
