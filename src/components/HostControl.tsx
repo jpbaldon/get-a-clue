@@ -31,7 +31,7 @@ import {
   setSlowBuzzDiscount,
   startLastTrumpet,
   undoLast,
-  wrongAnswerCost,
+  wrongAnswerLoss,
 } from '@/lib/game';
 import type { GameState, QuestionSet, RoundId } from '@/lib/types';
 
@@ -195,7 +195,7 @@ export function HostControl({ code, hostId, game, setData }: HostControlProps) {
                 </p>
                 {game.meta.slowBuzzDiscount ? (
                   <p className="w-full text-lg text-cream/80">
-                    A wrong answer will cost {formatMoney(wrongAnswerCost(game.meta, game.public))}
+                    A wrong answer will cost this team {formatMoney(wrongAnswerLoss(game))}
                   </p>
                 ) : null}
                 <Button onClick={() => void judgeBuzz(code, hostId, true)}>Correct</Button>

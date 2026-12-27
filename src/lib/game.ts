@@ -181,6 +181,16 @@ export function wrongAnswerCost(
   return (value * (100 - percent)) / 100;
 }
 
+/** Points the answering team would really lose: a score never drops below 0. */
+export function wrongAnswerLoss(game: {
+  meta: Parameters<typeof wrongAnswerCost>[0];
+  public: Parameters<typeof wrongAnswerCost>[1];
+  teams: Record<string, Pick<Team, 'score'>>;
+}): number {
+  const score = game.teams[game.public.buzz?.teamId ?? '']?.score ?? 0;
+  return Math.min(wrongAnswerCost(game.meta, game.public), score);
+}
+
 export function generateRoomCode(): string {
   return Array.from({ length: ROOM_CODE_LENGTH }, () =>
     ROOM_CODE_CHARS[Math.floor(Math.random() * ROOM_CODE_CHARS.length)],
