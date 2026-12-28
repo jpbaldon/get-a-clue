@@ -22,7 +22,7 @@ function GearIcon() {
 
 export function HostTopBar({ title, controllerName, undoLabel, pending, onUndo, onMenu }: HostTopBarProps) {
   return (
-    <header className="sticky top-0 z-10 -mx-4 -mt-6 flex items-center gap-2 border-b border-cream/15 bg-navy px-4 py-2">
+    <header className="sticky top-0 z-10 -mx-4 flex items-center gap-2 border-b border-cream/15 bg-navy px-4 py-2">
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm font-bold text-cream/70">{title}</p>
         <p className="truncate text-lg font-black leading-tight text-gold">

@@ -11,11 +11,13 @@ import { Button, TextField } from '../ui';
 interface AdjustScoreDialogProps {
   game: GameState;
   teamId: string;
+  /** Another action is running, so a change made now would be dropped. */
+  pending: boolean;
   onAdjust: (delta: number) => void;
   onClose: () => void;
 }
 
-export function AdjustScoreDialog({ game, teamId, onAdjust, onClose }: AdjustScoreDialogProps) {
+export function AdjustScoreDialog({ game, teamId, pending, onAdjust, onClose }: AdjustScoreDialogProps) {
   const [points, setPoints] = useState('');
   const [subtract, setSubtract] = useState(false);
   const [confirming, setConfirming] = useState(false);
@@ -39,6 +41,7 @@ export function AdjustScoreDialog({ game, teamId, onAdjust, onClose }: AdjustSco
             Back
           </Button>
           <Button
+            disabled={pending}
             onClick={() => {
               onClose();
               onAdjust(delta);

@@ -40,7 +40,7 @@ export function PageShell({
 }) {
   return (
     <main className="min-h-screen bg-navy text-cream">
-      <div className="mx-auto flex min-h-screen w-full max-w-7xl flex-col px-4 py-6">
+      <div className={`mx-auto flex min-h-screen w-full max-w-7xl flex-col px-4 pb-6 ${showHeader ? 'pt-6' : ''}`}>
         {showHeader ? (
           <header className="mb-6 flex flex-wrap items-center justify-between gap-3">
             <Link prefetch={false} href="/" className="text-3xl font-black tracking-wide text-gold">

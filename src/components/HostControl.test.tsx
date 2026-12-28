@@ -246,6 +246,35 @@ describe('adjusting a score', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
+  it('cannot be confirmed while another action is running, which would drop it', async () => {
+    let finish = () => {};
+    vi.mocked(judgeBuzz).mockImplementationOnce(() => new Promise<void>((resolve) => { finish = resolve; }));
+    render(show(answeringGame()));
+    tap('Incorrect');
+    tap('Adjust score for Team 1');
+    fireEvent.change(screen.getByLabelText('Points'), { target: { value: '200' } });
+    tap('Next');
+    expect(button('Change score').disabled).toBe(true);
+
+    finish();
+    await passLock();
+    tap('Change score');
+    expect(adjustTeamScore).toHaveBeenCalledExactlyOnceWith(CODE, HOST, 'team1', 200);
+  });
+
+  it('stays open when a drag from the field ends on the backdrop', () => {
+    render(show(clueGame()));
+    tap('Adjust score for Team 1');
+    const dialog = screen.getByRole('dialog');
+    fireEvent.pointerDown(screen.getByLabelText('Points'));
+    fireEvent.click(dialog);
+    expect(screen.queryByRole('dialog')).not.toBeNull();
+
+    fireEvent.pointerDown(dialog);
+    fireEvent.click(dialog);
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
   it('is not offered while wagers depend on the score', () => {
     const game = makeGame({ team1: 800 });
     game.meta.phase = 'lastTrumpetWager';
@@ -255,6 +284,16 @@ describe('adjusting a score', () => {
 });
 
 describe('game menu', () => {
+  it('cannot end the game while another action is running, which would drop it', async () => {
+    render(show(answeringGame()));
+    tap('Incorrect');
+    tap('Game menu');
+    tap('End game');
+    expect(button('End game').disabled).toBe(true);
+    await passLock();
+    expect(button('End game').disabled).toBe(false);
+  });
+
   it('holds the buzz settings, and saves every quick change', () => {
     render(show(clueGame()));
     expect(screen.queryByText(/Early-buzz cooldown/)).toBeNull();

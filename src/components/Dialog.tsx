@@ -15,6 +15,7 @@ interface DialogProps {
 /** A modal that is open for as long as it is rendered. The browser traps focus and gives it back on close. */
 export function Dialog({ title, onClose, children, variant = 'center' }: DialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const pressedBackdrop = useRef(false);
   const titleId = useId();
 
   // A layout effect, so closing runs while the element is still in the page and focus can go back.
@@ -36,8 +37,12 @@ export function Dialog({ title, onClose, children, variant = 'center' }: DialogP
         // Strict mode closes and reopens it in development. Only a dialog that stayed closed counts.
         if (!event.currentTarget.open) onClose();
       }}
+      onPointerDown={(event) => {
+        pressedBackdrop.current = event.target === event.currentTarget;
+      }}
       onClick={(event) => {
-        if (event.target === event.currentTarget) onClose();
+        // Dragging from a field to the backdrop also clicks the dialog, so check where the press began.
+        if (pressedBackdrop.current && event.target === event.currentTarget) onClose();
       }}
       className={`max-h-dvh overflow-y-auto border border-gold/30 bg-navy text-cream shadow-2xl backdrop:bg-black/70 ${
         variant === 'drawer'
