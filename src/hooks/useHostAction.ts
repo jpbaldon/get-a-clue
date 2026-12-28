@@ -51,7 +51,8 @@ export function useHostAction(): HostActions {
 
     if (message === SLOW_ACTION_MESSAGE) {
       const late = await finished;
-      setError((current) => (current === SLOW_ACTION_MESSAGE ? late : current));
+      // A late failure always shows. A late success only clears the warning, not another action's error.
+      setError((current) => late || (current === SLOW_ACTION_MESSAGE ? '' : current));
     }
   }, []);
 

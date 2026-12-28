@@ -343,6 +343,7 @@ export function HostControl({ code, hostId, game, setData }: HostControlProps) {
         <AdjustScoreDialog
           game={game}
           teamId={dialog.adjustTeamId}
+          pending={pending}
           onAdjust={(delta) => void run(() => adjustTeamScore(code, hostId, dialog.adjustTeamId, delta))}
           onClose={closeDialog}
         />
@@ -352,7 +353,7 @@ export function HostControl({ code, hostId, game, setData }: HostControlProps) {
         <ConfirmDialog
           title={`Start ${LAST_TRUMPET}?`}
           confirmLabel={`Start ${LAST_TRUMPET}`}
-          disabled={!teamsWithPoints.length}
+          disabled={!teamsWithPoints.length || pending}
           onConfirm={() => void run(() => startLastTrumpet(code, hostId, setData.lastTrumpet))}
           onClose={closeDialog}
         >
@@ -373,6 +374,7 @@ export function HostControl({ code, hostId, game, setData }: HostControlProps) {
         <ConfirmDialog
           title={collectingWagers ? 'Lock wagers now?' : 'Lock answers now?'}
           confirmLabel={collectingWagers ? 'Lock wagers' : 'Lock answers'}
+          disabled={pending}
           onConfirm={lockLastTrumpet}
           onClose={closeDialog}
         >
@@ -392,6 +394,7 @@ export function HostControl({ code, hostId, game, setData }: HostControlProps) {
           danger
           title="End this game?"
           confirmLabel="End game"
+          disabled={pending}
           onConfirm={() => void run(() => endGame(code, hostId))}
           onClose={closeDialog}
         >

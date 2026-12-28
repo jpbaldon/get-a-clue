@@ -52,6 +52,17 @@ it('unlocks with a warning when an action hangs, and clears the warning if it fi
   expect(result.current.error).toBe('');
 });
 
+it('shows a late failure even after the warning was dismissed', async () => {
+  const { result } = renderHook(() => useHostAction());
+  let fail = () => {};
+  act(() => void result.current.run(() => new Promise<void>((_, reject) => { fail = () => reject(new Error('Room not found.')); })));
+  await passTime(SLOW_ACTION_MS);
+  act(() => result.current.clearError());
+
+  await act(async () => fail());
+  expect(result.current.error).toBe('Room not found.');
+});
+
 it('saves every quick settings change', async () => {
   const { result } = renderHook(() => useHostAction());
   const change = vi.fn(async () => undefined);

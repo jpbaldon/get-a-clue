@@ -75,7 +75,7 @@ export default function HostControlPage() {
           <Button onClick={() => void signInWithGoogle()}>Sign in with Google</Button>
         </section>
       ) : null}
-      {error ? <p className="rounded-xl bg-red-900/50 p-3 text-red-100">{error}</p> : null}
+      {error ? <p className="my-3 rounded-xl bg-red-900/50 p-3 text-red-100">{error}</p> : null}
       {gameLoading ? <p>Loading room...</p> : null}
       {user && !gameLoading && !game ? (
         <section className="rounded-2xl border border-cream/15 bg-white/5 p-6 text-center">
