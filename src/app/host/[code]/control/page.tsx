@@ -65,8 +65,10 @@ export default function HostControlPage() {
     };
   }, [game?.meta?.setId]);
 
+  const playing = Boolean(user && game && game.meta.phase !== 'lobby' && setData);
+
   return (
-    <PageShell showSetsLink={false}>
+    <PageShell showSetsLink={false} showHeader={!playing}>
       {!user && !loading ? (
         <section className="mx-auto max-w-xl rounded-2xl border border-cream/15 bg-white/5 p-6 text-center">
           <h1 className="mb-4 text-3xl font-black text-gold">Host sign-in</h1>

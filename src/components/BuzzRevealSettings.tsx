@@ -72,7 +72,7 @@ export function BuzzRevealSettings({
           onChange={(event) => onBuzzOnDelay(event.target.checked, seconds)}
           className="size-4 accent-gold"
         />
-        Open buzzing after a delay
+        Open buzzing after a delay:
       </label>
       <label className={`flex items-center gap-2 text-sm font-bold ${buzzOnDelay ? '' : 'opacity-50'}`}>
         <TextField

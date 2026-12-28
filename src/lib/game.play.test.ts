@@ -5,6 +5,7 @@ import { CODE, HOST, makeGame, usedCells } from '@/test/fixtures';
 
 import {
   acknowledgeBuzz,
+  adjustTeamScore,
   anotherRound,
   buzz,
   dismissRevealedClue,
@@ -163,6 +164,22 @@ describe('judging a regular clue', () => {
     await open(4);
     await answer('ann', false);
     expect(game().teams.team1.score).toBe(after);
+  });
+
+  it('ignores a repeated tap once another team has buzzed', async () => {
+    start(makeGame({ team1: 1000, team2: 1000 }));
+    await open();
+    await buzz(CODE, 'ann');
+    const seen = game().public.buzz!;
+    await judgeBuzz(CODE, HOST, false, seen);
+    const after = scores();
+    await buzz(CODE, 'bob');
+
+    seed(`confer/${CODE}/team1/ann`, { text: 'kept' });
+    await judgeBuzz(CODE, HOST, true, seen);
+    expect(scores()).toEqual(after);
+    expect(game().public.buzz?.playerId).toBe('bob');
+    expect(peek(`confer/${CODE}/team1/ann`)).not.toBeNull();
   });
 
   it('needs a buzz', async () => {
@@ -463,6 +480,38 @@ describe('undo', () => {
   });
 });
 
+describe('adjusting a score', () => {
+  it('adds or takes away points, but never goes below $0', async () => {
+    start(makeGame({ team1: 800, team2: 400 }));
+    await adjustTeamScore(CODE, HOST, 'team1', -200);
+    await adjustTeamScore(CODE, HOST, 'team2', 150);
+    expect(scores()).toEqual([600, 550]);
+    await adjustTeamScore(CODE, HOST, 'team1', -5000);
+    expect(scores()).toEqual([0, 550]);
+  });
+
+  it('is kept when an earlier judgment is undone', async () => {
+    start(makeGame({ team1: 800, team2: 400 }));
+    await open();
+    await answer('ann', true);
+    await adjustTeamScore(CODE, HOST, 'team2', 100);
+    await adjustTeamScore(CODE, HOST, 'team1', -300);
+    expect(scores()).toEqual([700, 500]);
+    await undoLast(CODE, HOST);
+    expect(scores()).toEqual([500, 500]);
+  });
+
+  it('is for the host only, in whole points, and not while wagers depend on it', async () => {
+    start(makeGame({ team1: 800, team2: 400 }));
+    await expect(adjustTeamScore(CODE, 'ann', 'team1', 100)).rejects.toThrow('Only the host');
+    await expect(adjustTeamScore(CODE, HOST, 'team1', 0.5)).rejects.toThrow('whole number');
+    await expect(adjustTeamScore(CODE, HOST, 'team9', 100)).rejects.toThrow('Team not found');
+    await startLastTrumpet(CODE, HOST);
+    await expect(adjustTeamScore(CODE, HOST, 'team1', 100)).rejects.toThrow('right now');
+    expect(scores()).toEqual([800, 400]);
+  });
+});
+
 describe('revealing the answer', () => {
   it('shows the answer without changing scores, then returns to the board', async () => {
     start(makeGame({ team1: 400 }));
@@ -582,6 +631,20 @@ describe('The Last Trumpet', () => {
     // A repeated tap after the last team changes nothing.
     await judgeLastTrumpet(CODE, HOST, true);
     expect(scores()).toEqual([1600, 0]);
+  });
+
+  it('judges each team once when a tap is repeated', async () => {
+    start(makeGame({ team1: 1000, team2: 400 }));
+    await startLastTrumpet(CODE, HOST);
+    await submitLastTrumpetWager(CODE, 'ann', 600);
+    await submitLastTrumpetWager(CODE, 'bob', 400);
+    await lockLastTrumpetWagers(CODE, HOST);
+    await lockLastTrumpetAnswers(CODE, HOST);
+
+    await judgeLastTrumpet(CODE, HOST, false, 0);
+    await judgeLastTrumpet(CODE, HOST, false, 0);
+    expect(scores()).toEqual([1000, 0]);
+    expect(game().public.revealIndex).toBe(1);
   });
 
   it('leaves out teams with no points', async () => {

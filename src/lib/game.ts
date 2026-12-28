@@ -110,7 +110,7 @@ function clamp(value: number, min: number, max: number): number {
 }
 
 /** Team scores never drop below 0. */
-function applyScore(score: number, delta: number): number {
+export function applyScore(score: number, delta: number): number {
   return Math.max(0, score + delta);
 }
 
@@ -1365,12 +1365,16 @@ export async function acknowledgeBuzz(code: string, hostId: string): Promise<voi
   });
 }
 
-export async function judgeBuzz(code: string, hostId: string, correct: boolean): Promise<void> {
+/** Judges `expected`, the buzz the host was looking at. Does nothing if that buzz is no longer the current one. */
+export async function judgeBuzz(code: string, hostId: string, correct: boolean, expected?: Buzz): Promise<void> {
+  let judged = false;
   await runTransaction(ref(getRtdb(), gamePath(code)), (game: GameState | null) => {
+    judged = false;
     if (!game) throw new Error('Room not found.');
     assertHost(game, hostId);
-    const clue = currentClue(game);
     const buzzValue = game.public.buzz;
+    if (expected && (buzzValue?.playerId !== expected.playerId || buzzValue.at !== expected.at)) return game;
+    const clue = currentClue(game);
     if (!buzzValue) throw new Error('No team has buzzed.');
     const team = game.teams[buzzValue.teamId];
     const undo = snapshotWith(game, correct ? 'correct' : 'incorrect');
@@ -1406,9 +1410,10 @@ export async function judgeBuzz(code: string, hostId: string, correct: boolean):
 
     game.undo = undo;
     game.meta.updatedAt = now();
+    judged = true;
     return game;
   });
-  if (correct) await clearConfer(code);
+  if (correct && judged) await clearConfer(code);
 }
 
 function nextBoardPhase(game: GameState): Phase {
@@ -1766,11 +1771,18 @@ export async function lockLastTrumpetAnswers(code: string, hostId: string): Prom
   });
 }
 
-export async function judgeLastTrumpet(code: string, hostId: string, correct: boolean): Promise<void> {
+/** Judges the team at `expectedIndex`, the one the host was looking at. Does nothing if the reveal has moved on. */
+export async function judgeLastTrumpet(
+  code: string,
+  hostId: string,
+  correct: boolean,
+  expectedIndex?: number,
+): Promise<void> {
   await runTransaction(ref(getRtdb(), gamePath(code)), (game: GameState | null) => {
     if (!game) throw new Error('Room not found.');
     assertHost(game, hostId);
     const index = game.public.revealIndex ?? 0;
+    if (expectedIndex !== undefined && expectedIndex !== index) return game;
     const entry = game.public.revealQueue?.[index];
     if (!entry) return game;
 
@@ -1782,6 +1794,28 @@ export async function judgeLastTrumpet(code: string, hostId: string, correct: bo
     };
     game.public.revealIndex = index + 1;
     game.meta.phase = index + 1 >= game.public.revealQueue.length ? 'ended' : 'lastTrumpetReveal';
+    game.meta.updatedAt = now();
+    return game;
+  });
+}
+
+/** Wagers depend on the score, so it must not move while The Last Trumpet collects wagers and answers. */
+export function canAdjustScores(phase: Phase | undefined): boolean {
+  return Boolean(phase) && phase !== 'lobby' && phase !== 'lastTrumpetWager' && phase !== 'lastTrumpetAnswer';
+}
+
+/** Lets the host correct a mistake. Undo skips over it: undoing an earlier judgment keeps the correction. */
+export async function adjustTeamScore(code: string, hostId: string, teamId: string, delta: number): Promise<void> {
+  if (!Number.isSafeInteger(delta)) throw new Error('Enter a whole number of points.');
+  await runTransaction(ref(getRtdb(), gamePath(code)), (game: GameState | null) => {
+    if (!game) throw new Error('Room not found.');
+    assertHost(game, hostId);
+    if (!canAdjustScores(game.meta.phase)) throw new Error('Scores cannot change right now.');
+    const team = game.teams?.[teamId];
+    if (!team) throw new Error('Team not found.');
+    team.score = applyScore(team.score, delta);
+    const undoScore = game.undo?.scores?.[teamId];
+    if (game.undo && undoScore !== undefined) game.undo.scores[teamId] = applyScore(undoScore, delta);
     game.meta.updatedAt = now();
     return game;
   });
