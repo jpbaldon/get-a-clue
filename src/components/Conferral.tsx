@@ -2,8 +2,9 @@
 
 import { useState } from 'react';
 
+import { useGameAction } from '@/hooks/useGameAction';
 import { proposeAnswer, unproposeAnswer, upvoteProposal } from '@/lib/game';
-import type { Player, Proposal } from '@/lib/types';
+import type { Phase, Player, Proposal } from '@/lib/types';
 
 import { Button, TextField } from './ui';
 
@@ -13,25 +14,17 @@ interface ConferralProps {
   teamId: string;
   players: Record<string, Player>;
   proposals: Record<string, Proposal>;
+  phase?: Phase;
   disabled?: boolean;
 }
 
-export function Conferral({ code, uid, teamId, players, proposals, disabled = false }: ConferralProps) {
+export function Conferral({ code, uid, teamId, players, proposals, phase, disabled = false }: ConferralProps) {
   const [text, setText] = useState('');
-  const [error, setError] = useState('');
+  const { error, save } = useGameAction(phase);
   const memberCount = Object.values(players).filter((player) => player.teamId === teamId).length;
   if (memberCount <= 1) return null;
 
   const myProposal = proposals[uid];
-
-  const run = async (action: () => Promise<void>) => {
-    try {
-      setError('');
-      await action();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not update conferral.');
-    }
-  };
 
   return (
     <section className="rounded-2xl border border-cream/15 bg-white/5 p-4">
@@ -51,7 +44,7 @@ export function Conferral({ code, uid, teamId, players, proposals, disabled = fa
         <Button
           disabled={disabled || !text.trim()}
           onClick={() => {
-            void run(async () => {
+            void save(async () => {
               await proposeAnswer(code, uid, text.trim());
               setText('');
             });
@@ -63,7 +56,7 @@ export function Conferral({ code, uid, teamId, players, proposals, disabled = fa
           <Button
             variant="secondary"
             disabled={disabled}
-            onClick={() => void run(() => unproposeAnswer(code, uid))}
+            onClick={() => void save(() => unproposeAnswer(code, uid))}
           >
             Unpropose
           </Button>
@@ -81,7 +74,7 @@ export function Conferral({ code, uid, teamId, players, proposals, disabled = fa
               <Button
                 variant="secondary"
                 disabled={disabled || proposalUid === uid || Boolean(proposal.voteUids?.[uid])}
-                onClick={() => void run(() => upvoteProposal(code, uid, proposalUid))}
+                onClick={() => void save(() => upvoteProposal(code, uid, proposalUid))}
               >
                 {Object.keys(proposal.voteUids ?? {}).length} votes
               </Button>

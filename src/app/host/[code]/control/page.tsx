@@ -8,8 +8,7 @@ import { HostLobby } from '@/components/HostLobby';
 import { Button, PageShell } from '@/components/ui';
 import { useAuth } from '@/hooks/useAuth';
 import { useHostGame } from '@/hooks/useGame';
-import { HOST_DEVICE_HEARTBEAT_MS } from '@/lib/constants';
-import { claimHostDevice, getHostDeviceId, hostOpenGame } from '@/lib/game';
+import { useHostDevice } from '@/hooks/useHostDevice';
 import { getSet } from '@/lib/sets-api';
 import type { QuestionSet } from '@/lib/types';
 
@@ -20,35 +19,7 @@ export default function HostControlPage() {
   const { user, loading, signInWithGoogle } = useAuth();
   const { game, loading: gameLoading } = useHostGame(code);
   const [setData, setSetData] = useState<QuestionSet | null>(null);
-  const [error, setError] = useState('');
-
-  useEffect(() => {
-    let ignore = false;
-
-    async function load() {
-      if (!user) return;
-      try {
-        const exists = await hostOpenGame(code, user.uid);
-        if (!exists) throw new Error('Room not found.');
-        await claimHostDevice(code, user.uid, 'control', getHostDeviceId());
-      } catch (err) {
-        if (!ignore) setError(err instanceof Error ? err.message : 'Could not open controls.');
-      }
-    }
-
-    void load();
-    return () => {
-      ignore = true;
-    };
-  }, [code, user]);
-
-  useEffect(() => {
-    if (!user) return undefined;
-    const timer = window.setInterval(() => {
-      void claimHostDevice(code, user.uid, 'control', getHostDeviceId()).catch(() => undefined);
-    }, HOST_DEVICE_HEARTBEAT_MS);
-    return () => window.clearInterval(timer);
-  }, [code, user]);
+  const error = useHostDevice(code, user?.uid, 'control');
 
   useEffect(() => {
     let ignore = false;

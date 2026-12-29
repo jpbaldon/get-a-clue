@@ -14,6 +14,7 @@ In the scores, a highlight always means the player's own team. Show which team h
 - The line above it says why the player cannot buzz: a countdown, someone else is answering, or their team already guessed.
 - A tap before the buzzer turns gold starts the early-buzz cooldown. When the team is locked out, taps do nothing.
 - Buzz through `save` from `useGameAction`, never `run`. `run` drops calls while another action is pending, and a buzz must never be dropped.
+- An error goes away when the phase or clue changes, and as soon as the player buzzes again. An old error above a gold buzzer looks like a rejected tap.
 
 ## Wagers and answers
 

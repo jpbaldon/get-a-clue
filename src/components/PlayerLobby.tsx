@@ -67,7 +67,10 @@ export function PlayerLobby({ code, uid, game }: PlayerLobbyProps) {
       <div className="mb-6 flex flex-col gap-2 sm:flex-row">
         <TextField
           value={name}
-          onChange={(event) => setNameDraft(event.target.value)}
+          onChange={(event) => {
+            setNameDraft(event.target.value);
+            setError('');
+          }}
           placeholder="Your name"
           className="flex-1"
         />

@@ -34,10 +34,11 @@ interface PlayerPlayProps {
 }
 
 export function PlayerPlay({ code, uid, game }: PlayerPlayProps) {
-  const { pending, error, clearError, run, save } = useGameAction();
-
   const phase = game.meta?.phase;
   const clue = game.public?.currentClue;
+  const clueKey = clue ? cellKey(clue.round, clue.cat, clue.row) : '';
+  const { pending, error, clearError, run, save } = useGameAction(`${phase}|${clueKey}`);
+
   const currentBuzz = game.public?.buzz;
   const player = game.players[uid];
   const team = player ? game.teams[player.teamId] ?? null : null;
@@ -150,6 +151,7 @@ export function PlayerPlay({ code, uid, game }: PlayerPlayProps) {
             teamId={player.teamId}
             players={game.players}
             proposals={game.myConfer}
+            phase={phase}
             disabled={currentBuzz?.teamId === player.teamId}
           />
         ) : null}
@@ -168,7 +170,7 @@ export function PlayerPlay({ code, uid, game }: PlayerPlayProps) {
           <BuzzBar
             code={code}
             uid={uid}
-            clueKey={cellKey(clue.round, clue.cat, clue.row)}
+            clueKey={clueKey}
             live={buzzerLive}
             lockedOut={lockedOut}
             cooldownSeconds={game.meta?.buzzCooldownSeconds}

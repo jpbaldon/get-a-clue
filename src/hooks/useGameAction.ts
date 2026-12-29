@@ -31,10 +31,16 @@ interface GameActions {
   save: (action: () => Promise<void>) => Promise<void>;
 }
 
-export function useGameAction(): GameActions {
+/** An error is cleared when `errorScope` changes, so that it cannot outlive what it was about, such as a clue. */
+export function useGameAction(errorScope = ''): GameActions {
   const busy = useRef(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
+  const [lastScope, setLastScope] = useState(errorScope);
+  if (lastScope !== errorScope) {
+    setLastScope(errorScope);
+    setError('');
+  }
 
   const run = useCallback(async (action: () => Promise<void>) => {
     if (busy.current) return;
@@ -57,6 +63,7 @@ export function useGameAction(): GameActions {
   }, []);
 
   const save = useCallback(async (action: () => Promise<void>) => {
+    setError('');
     setError(await errorFrom(action));
   }, []);
 

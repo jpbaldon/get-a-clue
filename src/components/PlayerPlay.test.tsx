@@ -186,6 +186,38 @@ it('shows why a buzz failed', async () => {
   expect(screen.getByRole('alert').textContent).toContain('Buzzing is not open.');
 });
 
+describe('an old buzz error', () => {
+  async function failedBuzz() {
+    vi.mocked(buzz).mockRejectedValueOnce(new Error('Buzzing is not open.'));
+    const view = render(show(openClue()));
+    fireEvent.click(button('BUZZ'));
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(screen.queryByRole('alert')).not.toBeNull();
+    return view;
+  }
+
+  it('is gone on the next clue, even in the same phase', async () => {
+    const { rerender } = await failedBuzz();
+    const next = openClue();
+    next.public!.currentClue!.row = 1;
+    rerender(show(next));
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('is gone when the phase changes', async () => {
+    const { rerender } = await failedBuzz();
+    rerender(show(waitingClue(false, null)));
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('is gone as soon as the player buzzes again', async () => {
+    await failedBuzz();
+    vi.mocked(buzz).mockImplementationOnce(() => new Promise<void>(() => {}));
+    fireEvent.click(button('BUZZ'));
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+});
+
 describe('Double Portion', () => {
   it('only accepts a wager in range, up to the highest value of the round', () => {
     render(show(doublePortion()));

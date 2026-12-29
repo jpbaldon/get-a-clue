@@ -31,36 +31,41 @@ export default function PlayerRoomPage() {
   const storedName = useSyncExternalStore(subscribePlayerName, readPlayerName, () => '');
   const [name, setName] = useState<string | undefined>(undefined);
   const nameValue = name ?? storedName;
-  const [joinRequested, setJoinRequested] = useState(false);
-  const [joinNonce, setJoinNonce] = useState(0);
+  /** Set when the player presses the button, so that editing the name does not join by itself. */
+  const [joinRequest, setJoinRequest] = useState<{ name: string } | null>(null);
   const joinedRef = useRef(false);
 
   const alreadyInRoom = Boolean(playUid && game?.players[playUid]);
-  const shouldJoin = joinRequested || alreadyInRoom;
-  const showNameGate = !loading && !alreadyInRoom && (!shouldJoin || Boolean(error));
+  const shouldJoin = Boolean(joinRequest) || alreadyInRoom;
+  const showNameGate = !loading && !shouldJoin;
   const nameTaken = playerNameTaken(game?.players, nameValue);
-  const existingNameRef = useRef('');
+  const playersRef = useRef(game?.players);
 
   useEffect(() => {
-    existingNameRef.current = game?.players[playUid ?? '']?.name ?? '';
-  }, [game, playUid]);
+    playersRef.current = game?.players;
+  }, [game]);
 
   useEffect(() => {
     let ignore = false;
 
     async function join() {
       if (!playUid || !shouldJoin) return;
-      const playerName =
-        nameValue.trim() ||
-        localStorage.getItem(PLAYER_NAME_KEY)?.trim() ||
-        existingNameRef.current.trim();
+      let playerName = joinRequest?.name ?? readPlayerName().trim();
+      // Rejoining after a reload: a stored name that someone else has must not keep the player out.
+      if (!joinRequest && (!playerName || playerNameTaken(playersRef.current, playerName, playUid))) {
+        playerName = playersRef.current?.[playUid]?.name.trim() ?? '';
+      }
       if (!playerName) return;
       try {
         await joinGame(code, playUid, playerName);
-        if (!ignore) joinedRef.current = true;
+        if (!ignore) {
+          joinedRef.current = true;
+          setError('');
+        }
       } catch (err) {
         if (!ignore) {
           joinedRef.current = false;
+          setJoinRequest(null);
           setError(describeFirebaseError(err));
         }
       }
@@ -72,19 +77,18 @@ export default function PlayerRoomPage() {
       ignore = true;
       if (playUid && joinedRef.current) void setPlayerConnected(code, playUid, false);
     };
-  }, [code, joinNonce, nameValue, playUid, shouldJoin]);
+  }, [code, joinRequest, playUid, shouldJoin]);
 
   const continueAsPlayer = async () => {
     const trimmed = nameValue.trim();
     if (!trimmed) return;
     localStorage.setItem(PLAYER_NAME_KEY, trimmed);
     setError('');
-    setJoinRequested(true);
-    setJoinNonce((nonce) => nonce + 1);
+    setJoinRequest({ name: trimmed });
     try {
       await signInAsPlayer();
     } catch (err) {
-      setJoinRequested(false);
+      setJoinRequest(null);
       setError(describeFirebaseError(err));
     }
   };
@@ -99,7 +103,10 @@ export default function PlayerRoomPage() {
           <div className="space-y-3">
             <TextField
               value={nameValue}
-              onChange={(event) => setName(event.target.value)}
+              onChange={(event) => {
+                setName(event.target.value);
+                setError('');
+              }}
               placeholder="Your name"
               className="w-full"
             />
@@ -120,7 +127,7 @@ export default function PlayerRoomPage() {
       {playUid && game && game.meta && game.meta.phase !== 'lobby' && game.players[playUid] ? (
         <PlayerPlay code={code} uid={playUid} game={game} />
       ) : null}
-      {playUid && game && game.meta && game.meta.phase !== 'lobby' && !game.players[playUid] && !error ? (
+      {playUid && game && game.meta && game.meta.phase !== 'lobby' && !game.players[playUid] && !showNameGate ? (
         <p>Joining the game...</p>
       ) : null}
     </PageShell>

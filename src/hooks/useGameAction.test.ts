@@ -72,3 +72,19 @@ it('saves every quick settings change', async () => {
   });
   expect(change).toHaveBeenCalledTimes(2);
 });
+
+it('clears an old error when a save starts, and when the scope changes', async () => {
+  const { result, rerender } = renderHook(({ scope }) => useGameAction(scope), { initialProps: { scope: 'clue 1' } });
+  const fail = async () => Promise.reject(new Error('Buzzing is not open.'));
+
+  await act(async () => result.current.save(fail));
+  expect(result.current.error).toBe('Buzzing is not open.');
+  act(() => void result.current.save(() => new Promise<void>(() => {})));
+  expect(result.current.error).toBe('');
+
+  await act(async () => result.current.save(fail));
+  rerender({ scope: 'clue 1' });
+  expect(result.current.error).toBe('Buzzing is not open.');
+  rerender({ scope: 'clue 2' });
+  expect(result.current.error).toBe('');
+});
