@@ -89,8 +89,10 @@ export default function PlayerRoomPage() {
     }
   };
 
+  const playing = Boolean(playUid && game?.meta && game.meta.phase !== 'lobby' && game.players[playUid]);
+
   return (
-    <PageShell showSetsLink={false}>
+    <PageShell showSetsLink={false} showHeader={!playing}>
       {showNameGate ? (
         <section className="mx-auto max-w-xl rounded-2xl border border-cream/15 bg-white/5 p-6 text-center">
           <h1 className="mb-4 text-3xl font-black text-gold">Join room {code}</h1>
@@ -110,7 +112,7 @@ export default function PlayerRoomPage() {
           </div>
         </section>
       ) : null}
-      {error ? <p className="rounded-xl bg-red-900/50 p-3 text-red-100">{error}</p> : null}
+      {error ? <p className="my-3 rounded-xl bg-red-900/50 p-3 text-red-100">{error}</p> : null}
       {shouldJoin && gameLoading ? <p>Loading room...</p> : null}
       {playUid && game && game.meta?.phase === 'lobby' && !showNameGate ? (
         <PlayerLobby code={code} uid={playUid} game={game} />

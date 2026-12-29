@@ -519,6 +519,11 @@ function getHighestFaceValue(round: RoundId): number {
   return Math.max(...getRoundValues(round));
 }
 
+/** A team may always wager up to the round's highest value, even with a lower score. */
+export function maxDoublePortionWager(score: number, round: RoundId): number {
+  return Math.max(score, getHighestFaceValue(round));
+}
+
 function currentClue(game: GameState): PublicClue {
   if (!game.public.currentClue) throw new Error('No clue is currently active.');
   return game.public.currentClue;
@@ -1519,7 +1524,7 @@ export async function setDoublePortionWager(code: string, uid: string, wager: nu
   const team = await readGameChild<Team>(code, `teams/${controlPlayer.teamId}`);
   if (!team) throw new Error('Team not found.');
 
-  const maxWager = Math.max(team.score, getHighestFaceValue(meta.round));
+  const maxWager = maxDoublePortionWager(team.score, meta.round);
   try {
     await set(
       ref(getRtdb(), gamePath(code, 'public/doublePortionWager')),

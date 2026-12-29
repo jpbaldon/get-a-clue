@@ -15,6 +15,7 @@ import {
   kickGhost,
   lockLastTrumpetAnswers,
   lockLastTrumpetWagers,
+  maxDoublePortionWager,
   openBuzzing,
   openCell,
   playAgain,
@@ -543,6 +544,12 @@ describe('moving to round 2', () => {
 });
 
 describe('Double Portion', () => {
+  it('allows a wager up to the highest value of the round, or the score if that is more', () => {
+    expect(maxDoublePortionWager(0, 'round1')).toBe(1000);
+    expect(maxDoublePortionWager(0, 'round2')).toBe(2000);
+    expect(maxDoublePortionWager(2600, 'round2')).toBe(2600);
+  });
+
   it('keeps the clue off the public board until a wager is placed', async () => {
     start(makeGame());
     await openDoublePortion();

@@ -2,7 +2,7 @@
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
-import { MIN_LOCK_MS, SLOW_ACTION_MESSAGE, SLOW_ACTION_MS, useHostAction } from './useHostAction';
+import { MIN_LOCK_MS, SLOW_ACTION_MESSAGE, SLOW_ACTION_MS, useGameAction } from './useGameAction';
 
 const passTime = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 
@@ -16,7 +16,7 @@ afterEach(() => {
 });
 
 it('drops a second tap, even just after the first action finished', async () => {
-  const { result } = renderHook(() => useHostAction());
+  const { result } = renderHook(() => useGameAction());
   const action = vi.fn(async () => undefined);
 
   act(() => void result.current.run(action));
@@ -32,7 +32,7 @@ it('drops a second tap, even just after the first action finished', async () => 
 });
 
 it('shows why an action failed, until the next one', async () => {
-  const { result } = renderHook(() => useHostAction());
+  const { result } = renderHook(() => useGameAction());
   act(() => void result.current.run(async () => Promise.reject(new Error('Room not found.'))));
   await passTime(MIN_LOCK_MS);
   expect(result.current.error).toBe('Room not found.');
@@ -42,7 +42,7 @@ it('shows why an action failed, until the next one', async () => {
 });
 
 it('unlocks with a warning when an action hangs, and clears the warning if it finishes', async () => {
-  const { result } = renderHook(() => useHostAction());
+  const { result } = renderHook(() => useGameAction());
   let finish = () => {};
   act(() => void result.current.run(() => new Promise<void>((resolve) => { finish = resolve; })));
   await passTime(SLOW_ACTION_MS);
@@ -53,7 +53,7 @@ it('unlocks with a warning when an action hangs, and clears the warning if it fi
 });
 
 it('shows a late failure even after the warning was dismissed', async () => {
-  const { result } = renderHook(() => useHostAction());
+  const { result } = renderHook(() => useGameAction());
   let fail = () => {};
   act(() => void result.current.run(() => new Promise<void>((_, reject) => { fail = () => reject(new Error('Room not found.')); })));
   await passTime(SLOW_ACTION_MS);
@@ -64,7 +64,7 @@ it('shows a late failure even after the warning was dismissed', async () => {
 });
 
 it('saves every quick settings change', async () => {
-  const { result } = renderHook(() => useHostAction());
+  const { result } = renderHook(() => useGameAction());
   const change = vi.fn(async () => undefined);
   await act(async () => {
     void result.current.save(change);

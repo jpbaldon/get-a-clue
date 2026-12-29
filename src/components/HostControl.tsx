@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 
-import { useHostAction } from '@/hooks/useHostAction';
+import { useGameAction } from '@/hooks/useGameAction';
 import { useHostShortcuts } from '@/hooks/useHostShortcuts';
 import { useOpenBuzzingWhenDue } from '@/hooks/useOpenBuzzingWhenDue';
 import { useRevealDoublePortionClue } from '@/hooks/useRevealDoublePortionClue';
@@ -40,6 +40,7 @@ import {
 } from '@/lib/game';
 import type { GameState, QuestionSet, UndoSnapshot } from '@/lib/types';
 
+import { ActionBar } from './ActionBar';
 import { Board } from './Board';
 import { BuzzOpensIn } from './BuzzOpensIn';
 import { BuzzRevealSettings } from './BuzzRevealSettings';
@@ -47,10 +48,10 @@ import { ConfirmDialog } from './Dialog';
 import { AdjustScoreDialog } from './host/AdjustScoreDialog';
 import { CluePanel } from './host/CluePanel';
 import { GameOverPanel } from './host/GameOverPanel';
-import { HostActionBar, JudgeButtons } from './host/HostActionBar';
 import { HostMenu } from './host/HostMenu';
 import { HostScores } from './host/HostScores';
 import { HostTopBar } from './host/HostTopBar';
+import { JudgeButtons } from './host/JudgeButtons';
 import { KeyHint } from './host/KeyHint';
 import { LastTrumpetPanel } from './host/LastTrumpetPanel';
 import { OfflineContestants } from './host/OfflineContestants';
@@ -90,7 +91,7 @@ function screenTitle({ meta }: GameState): string {
 
 export function HostControl({ code, hostId, game, setData }: HostControlProps) {
   const [dialog, setDialog] = useState<OpenDialog>(null);
-  const { pending, error, clearError, run, save } = useHostAction();
+  const { pending, error, clearError, run, save } = useGameAction();
   const closeDialog = () => setDialog(null);
 
   const { phase, round, mode } = game.meta;
@@ -310,9 +311,9 @@ export function HostControl({ code, hostId, game, setData }: HostControlProps) {
         </div>
       </div>
 
-      <HostActionBar error={error} onDismissError={clearError} status={clue ? clueStatus : null}>
+      <ActionBar error={error} onDismissError={clearError} status={clue ? clueStatus : null}>
         {actions}
-      </HostActionBar>
+      </ActionBar>
 
       {dialog === 'menu' ? (
         <HostMenu

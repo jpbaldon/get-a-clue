@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { MIN_LOCK_MS } from '@/hooks/useHostAction';
+import { MIN_LOCK_MS } from '@/hooks/useGameAction';
 import {
   adjustTeamScore,
   judgeBuzz,

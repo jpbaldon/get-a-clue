@@ -1,15 +1,15 @@
 'use client';
 
-import { useState } from 'react';
-
+import { useGameAction } from '@/hooks/useGameAction';
 import { useLiveAfter } from '@/hooks/useLiveAfter';
-import { DOUBLE_PORTION, LAST_TRUMPET, WAGER_FLOOR } from '@/lib/constants';
+import { LAST_TRUMPET, WAGER_FLOOR } from '@/lib/constants';
 import {
   buzz,
   clueCategory,
   doublePortionClueHidden,
   formatMoney,
   isPlacedWager,
+  maxDoublePortionWager,
   setDoublePortionWager,
   submitLastTrumpetAnswer,
   submitLastTrumpetWager,
@@ -17,11 +17,15 @@ import {
 import type { PlayerGameView } from '@/lib/game';
 import { cellKey } from '@/lib/types';
 
-import { BuzzButton } from './BuzzButton';
+import { ActionBar } from './ActionBar';
 import { BuzzOpensIn } from './BuzzOpensIn';
 import { Conferral } from './Conferral';
+import { BuzzBar } from './player/BuzzBar';
+import { LastTrumpetPlayerPanel } from './player/LastTrumpetPlayerPanel';
+import { PlayerCluePanel } from './player/PlayerCluePanel';
+import { PlayerTopBar } from './player/PlayerTopBar';
+import { WagerForm } from './player/WagerForm';
 import { Scoreboard } from './Scoreboard';
-import { Button, TextField } from './ui';
 
 interface PlayerPlayProps {
   code: string;
@@ -30,243 +34,151 @@ interface PlayerPlayProps {
 }
 
 export function PlayerPlay({ code, uid, game }: PlayerPlayProps) {
-  const [wagerInput, setWagerInput] = useState('');
-  const [answer, setAnswer] = useState('');
-  const [message, setMessage] = useState('');
+  const { pending, error, clearError, run, save } = useGameAction();
+
+  const phase = game.meta?.phase;
   const clue = game.public?.currentClue;
-  const category = clueCategory(game.public, clue);
-  const wagerLocked = isPlacedWager(game.public?.doublePortionWager);
-  const awaitingDoublePortionWager = game.meta?.phase === 'doublePortion' && doublePortionClueHidden(clue);
+  const currentBuzz = game.public?.buzz;
   const player = game.players[uid];
-  const team = player ? game.teams[player.teamId] : null;
+  const team = player ? game.teams[player.teamId] ?? null : null;
+  const score = team?.score ?? 0;
   const isControl = game.public?.controlPlayerId === uid;
-  const teamLocked = Boolean(player?.teamId && game.public?.lockouts?.[player.teamId] === true);
-  const liveForPlayer = game.meta?.phase === 'buzzOpen' && !teamLocked && !game.public?.buzz;
+  const controllerName = game.players[game.public?.controlPlayerId ?? '']?.name ?? '';
+
+  const lockedOut = Boolean(player?.teamId && game.public?.lockouts?.[player.teamId] === true);
+  const liveForPlayer = phase === 'buzzOpen' && !lockedOut && !currentBuzz;
   const handicapMs = game.public?.buzzHandicaps?.[uid] ?? 0;
   const buzzerLive = useLiveAfter(liveForPlayer, handicapMs);
-  const showBuzz =
-    game.meta?.phase === 'clue' || game.meta?.phase === 'buzzOpen' || game.meta?.phase === 'answering';
-  const showConferral =
-    Boolean(player?.teamId) &&
-    game.meta?.mode === 'teams' &&
-    (Boolean(clue) || game.meta?.phase === 'lastTrumpetWager' || game.meta?.phase === 'lastTrumpetAnswer') &&
-    game.meta?.phase !== 'answerRevealed';
-  const isAnswering = game.meta?.phase === 'answering' || (game.meta?.phase === 'buzzOpen' && Boolean(game.public?.buzz));
-  const conferralPaused = Boolean(player?.teamId && game.public?.buzz?.teamId === player.teamId);
+  const showBuzz = phase === 'clue' || phase === 'buzzOpen' || phase === 'answering';
+  const isAnswering = phase === 'answering' || (phase === 'buzzOpen' && Boolean(currentBuzz));
 
-  const run = async (action: () => Promise<void>) => {
-    try {
-      setMessage('');
-      await action();
-    } catch (err) {
-      setMessage(err instanceof Error ? err.message : 'Something went wrong.');
-    }
-  };
+  const isDoublePortion = phase === 'doublePortion';
+  const wager = game.public?.doublePortionWager;
+  const wagerLocked = isPlacedWager(wager);
+  const clueHidden = isDoublePortion && doublePortionClueHidden(clue);
+
+  const collectingLastTrumpet = phase === 'lastTrumpetWager' || phase === 'lastTrumpetAnswer';
+  const showConferral =
+    Boolean(player?.teamId)
+    && game.meta?.mode === 'teams'
+    && (Boolean(clue) || collectingLastTrumpet)
+    && phase !== 'answerRevealed';
+
+  let buzzStatus = null;
+  if (isAnswering) {
+    buzzStatus =
+      currentBuzz?.playerId === uid
+        ? 'You buzzed first. Answer out loud on Discord.'
+        : `${game.players[currentBuzz?.playerId ?? '']?.name ?? 'A contestant'} is answering.`;
+  } else if (lockedOut) {
+    buzzStatus = `${game.meta?.mode === 'teams' ? 'Your team' : 'You'} already guessed on this clue.`;
+  } else if (game.meta?.buzzOnDelay || game.public?.buzzOpensAt) {
+    buzzStatus = (
+      <BuzzOpensIn phase={phase} buzzOpensAt={game.public?.buzzOpensAt} extraWait={liveForPlayer && !buzzerLive} />
+    );
+  }
+
+  let hiddenMessage = '';
+  if (clueHidden && wagerLocked) hiddenMessage = 'Wager locked. The clue is coming up.';
+  else if (clueHidden && isControl) hiddenMessage = 'Set your wager before the clue is shown. Your teammates can see it.';
+  else if (clueHidden) hiddenMessage = `Waiting for ${controllerName || 'the controller'} to wager. The clue is shown after that.`;
 
   return (
-    <div className="mx-auto w-full max-w-5xl space-y-5">
-      {team ? (
-        <p className="text-center text-cream/80">
-          You are on <span className="font-bold" style={{ color: team.color }}>{team.name}</span>.
-        </p>
-      ) : null}
+    <div className="flex flex-1 flex-col gap-4">
+      <PlayerTopBar team={team} controllerName={controllerName} isControl={isControl} />
 
-      {game.meta?.phase === 'board' ? (
-        <section className="rounded-2xl border border-cream/15 bg-white/5 p-6 text-center">
-          <p className="text-sm uppercase tracking-wide text-cream/60">Control</p>
-          <h2 className="text-3xl font-black text-gold">
-            {game.players[game.public?.controlPlayerId ?? '']?.name ?? 'Waiting for host'}
-          </h2>
-          <p className="mt-3 text-cream/80">The controlling player names a cell on Discord.</p>
-        </section>
-      ) : null}
+      <div className="mx-auto w-full max-w-5xl flex-1 space-y-4">
+        {phase === 'board' ? (
+          <section className="rounded-2xl border border-cream/15 bg-white/5 p-6 text-center">
+            <h2 className="text-2xl font-black text-gold">
+              {isControl ? 'Your pick! Name a cell on Discord.' : `${controllerName || 'The controller'} is picking a cell.`}
+            </h2>
+          </section>
+        ) : null}
 
-      {clue ? (
-        <section className="rounded-2xl border border-gold/30 bg-blue-950 p-6 text-center">
-          <p className="mb-2 text-sm font-bold uppercase text-gold">
-            {clue.doublePortion ? DOUBLE_PORTION : formatMoney(clue.value, '')}
-          </p>
-          {category ? <p className="mb-2 text-xl text-gold">{category}</p> : null}
+        {clue ? (
+          <PlayerCluePanel
+            clue={clue}
+            category={clueCategory(game.public, clue)}
+            revealedAnswer={phase === 'answerRevealed' ? game.public?.revealedAnswer ?? '' : ''}
+            hiddenMessage={hiddenMessage}
+          >
+            {isDoublePortion && wagerLocked ? (
+              <p className="mt-4 text-xl font-black text-gold">Locked wager: {formatMoney(wager)}</p>
+            ) : null}
+            {isDoublePortion && !wagerLocked && isControl ? (
+              <div className="mx-auto mt-4 max-w-md">
+                <WagerForm
+                  min={WAGER_FLOOR}
+                  max={maxDoublePortionWager(score, game.meta?.round ?? clue.round)}
+                  submitLabel="Lock wager"
+                  pending={pending}
+                  onSubmit={(amount) => void run(() => setDoublePortionWager(code, uid, amount))}
+                />
+              </div>
+            ) : null}
+          </PlayerCluePanel>
+        ) : null}
 
-          {showBuzz && (game.meta?.buzzOnDelay || game.public?.buzzOpensAt) ? (
-            // Keeps its height when the countdown ends, so the buzzer does not move as players tap it.
-            <div className="mb-4 min-h-8">
-              <BuzzOpensIn
-                phase={game.meta?.phase}
-                buzzOpensAt={game.public?.buzzOpensAt}
-                extraWait={liveForPlayer && !buzzerLive}
-                className="text-2xl font-black text-gold"
-              />
-            </div>
-          ) : null}
+        {collectingLastTrumpet ? (
+          <LastTrumpetPlayerPanel
+            game={game}
+            score={score}
+            pending={pending}
+            onWager={(amount) => void run(() => submitLastTrumpetWager(code, uid, amount))}
+            onAnswer={(answer) => void run(() => submitLastTrumpetAnswer(code, uid, answer))}
+          />
+        ) : null}
 
-          {showBuzz ? (
-            <BuzzButton
-              code={code}
-              uid={uid}
-              clueKey={cellKey(clue.round, clue.cat, clue.row)}
-              live={buzzerLive}
-              cooldownSeconds={game.meta?.buzzCooldownSeconds}
-              onBuzz={() => void run(() => buzz(code, uid))}
-            />
-          ) : null}
+        {phase === 'lastTrumpetReveal' ? (
+          <section className="rounded-2xl border border-gold/30 bg-white/5 p-6 text-center">
+            <h2 className="text-3xl font-black text-gold">{LAST_TRUMPET} reveal</h2>
+            <p className="mt-2 text-cream/80">The host is revealing answers from lowest score first.</p>
+          </section>
+        ) : null}
 
-          {showBuzz && handicapMs > 0 && !teamLocked ? (
-            // Below the buzzer, so the buzzer does not move when this comes or goes.
-            <p className="mb-6 text-sm text-cream/80">
-              You&apos;re on a roll! Your buzzer turns gold {handicapMs / 1000} s later on this clue.
-            </p>
-          ) : null}
+        {phase === 'ended' ? (
+          <section className="rounded-2xl border border-gold/30 bg-white/5 p-6 text-center">
+            <h2 className="text-4xl font-black text-gold">Game complete</h2>
+          </section>
+        ) : null}
 
-          {isAnswering ? (
-            <p className="mb-6 text-2xl font-black text-gold">
-              {game.public?.buzz?.playerId === uid
-                ? 'You buzzed first. Answer out loud on Discord.'
-                : `${game.players[game.public?.buzz?.playerId ?? '']?.name ?? 'A contestant'} is answering.`}
-            </p>
-          ) : null}
+        {showConferral && player ? (
+          <Conferral
+            code={code}
+            uid={uid}
+            teamId={player.teamId}
+            players={game.players}
+            proposals={game.myConfer}
+            disabled={currentBuzz?.teamId === player.teamId}
+          />
+        ) : null}
 
-          {awaitingDoublePortionWager ? (
-            <p className="text-lg text-cream/80">
-              {wagerLocked
-                ? 'Wager locked. The clue is coming up.'
-                : 'Lock a wager from the category. The clue is revealed after the wager is locked.'}
-            </p>
-          ) : (
-            <h2 className="text-4xl font-black">{clue.text}</h2>
-          )}
-          {game.meta?.phase === 'answerRevealed' ? (
-            <p className="mt-6 text-3xl font-black text-gold">{game.public?.revealedAnswer || ''}</p>
-          ) : null}
-
-          {game.meta?.phase === 'doublePortion' ? (
-            <div className="mx-auto mt-6 max-w-md space-y-3">
-              {wagerLocked ? (
-                <p className="text-xl font-black text-gold">
-                  Locked wager: {formatMoney(game.public?.doublePortionWager)}
-                </p>
-              ) : (
-                <>
-                  <p className="text-lg text-cream/80">
-                    {isControl
-                      ? 'Set your wager before the clue is shown. Your teammates can see it.'
-                      : `Waiting for ${game.players[game.public?.controlPlayerId ?? '']?.name ?? 'the controller'} to wager.`}
-                  </p>
-                  <p className="text-xl font-black text-gold">
-                    Current wager: {formatMoney(game.public?.doublePortionWager, 'not set')}
-                  </p>
-                  {isControl ? (
-                    <div className="flex gap-2">
-                      <TextField
-                        type="number"
-                        min={WAGER_FLOOR}
-                        max={Math.max(team?.score ?? 0, clue.value ?? 0)}
-                        value={wagerInput}
-                        onChange={(event) => setWagerInput(event.target.value)}
-                        placeholder="Wager"
-                        className="flex-1"
-                      />
-                      <Button
-                        disabled={!wagerInput.trim()}
-                        onClick={() => void run(() => setDoublePortionWager(code, uid, Number(wagerInput)))}
-                      >
-                        Lock wager
-                      </Button>
-                    </div>
-                  ) : null}
-                </>
-              )}
-            </div>
-          ) : null}
-        </section>
-      ) : null}
-
-      {showConferral && player ? (
-        <Conferral
-          code={code}
-          uid={uid}
-          teamId={player.teamId}
+        <Scoreboard
+          teams={game.teams}
           players={game.players}
-          proposals={game.myConfer}
-          disabled={conferralPaused}
+          controlPlayerId={game.public?.controlPlayerId}
+          myTeamId={player?.teamId ?? ''}
+          myTeamLabel={game.meta?.mode === 'ffa' ? 'You' : 'Your team'}
         />
-      ) : null}
+      </div>
 
-      {game.meta?.phase === 'lastTrumpetWager' || game.meta?.phase === 'lastTrumpetAnswer' ? (
-        <section className="rounded-2xl border border-gold/30 bg-white/5 p-6">
-          <h2 className="mb-2 text-3xl font-black text-gold">{LAST_TRUMPET}</h2>
-          <p className="mb-2 text-xl">{game.public?.lastTrumpetCategory}</p>
-          {game.meta.phase === 'lastTrumpetAnswer' ? (
-            <p className="mb-4 text-3xl font-black">{game.public?.lastTrumpetClue}</p>
-          ) : (
-            <p className="mb-4 text-cream/80">Set your wager from the category. The clue is revealed after wagers lock.</p>
-          )}
-          {(team?.score ?? 0) <= 0 ? (
-            <p>Your team sits out because its score is not above zero.</p>
-          ) : game.meta.phase === 'lastTrumpetWager' ? (
-            <div className="space-y-3">
-              <TextField
-                type="number"
-                min={0}
-                max={team?.score ?? 0}
-                value={wagerInput}
-                onChange={(event) => setWagerInput(event.target.value)}
-                className="w-full"
-              />
-              <Button onClick={() => void run(() => submitLastTrumpetWager(code, uid, Number(wagerInput)))}>
-                Submit wager
-              </Button>
-              {game.myLastTrumpet?.wagerBy ? (
-                <p className="text-sm text-cream/70">
-                  Submitted wager ${game.myLastTrumpet.wager} by{' '}
-                  {game.players[game.myLastTrumpet.wagerBy]?.name ?? 'teammate'}.
-                </p>
-              ) : null}
-            </div>
-          ) : (
-            <div className="space-y-3">
-              <p className="text-xl font-black text-gold">
-                Locked wager: ${game.myLastTrumpet?.wager ?? 0}
-              </p>
-              <TextField
-                value={answer}
-                onChange={(event) => setAnswer(event.target.value)}
-                placeholder="Your answer"
-                className="w-full"
-              />
-              <Button onClick={() => void run(() => submitLastTrumpetAnswer(code, uid, answer))}>
-                Submit answer
-              </Button>
-              {game.myLastTrumpet?.answerBy ? (
-                <p className="text-sm text-cream/70">
-                  Answer submitted by {game.players[game.myLastTrumpet.answerBy]?.name ?? 'teammate'}.
-                </p>
-              ) : null}
-            </div>
-          )}
-        </section>
-      ) : null}
-
-      {game.meta?.phase === 'lastTrumpetReveal' ? (
-        <section className="rounded-2xl border border-gold/30 bg-white/5 p-6 text-center">
-          <h2 className="text-3xl font-black text-gold">{LAST_TRUMPET} reveal</h2>
-          <p className="mt-2 text-cream/80">The host is revealing answers from lowest score first.</p>
-        </section>
-      ) : null}
-
-      {game.meta?.phase === 'ended' ? (
-        <section className="rounded-2xl border border-gold/30 bg-white/5 p-6 text-center">
-          <h2 className="text-4xl font-black text-gold">Game complete</h2>
-        </section>
-      ) : null}
-
-      {message ? <p className="rounded-xl bg-red-900/50 p-3 text-red-100">{message}</p> : null}
-
-      <Scoreboard
-        teams={game.teams}
-        players={game.players}
-        controlPlayerId={game.public?.controlPlayerId}
-      />
+      <ActionBar error={error} onDismissError={clearError}>
+        {clue && showBuzz ? (
+          <BuzzBar
+            code={code}
+            uid={uid}
+            clueKey={cellKey(clue.round, clue.cat, clue.row)}
+            live={buzzerLive}
+            lockedOut={lockedOut}
+            cooldownSeconds={game.meta?.buzzCooldownSeconds}
+            handicapMs={handicapMs}
+            status={buzzStatus}
+            // Not `run`, which drops calls while another action is pending. A buzz must always go through.
+            onBuzz={() => void save(() => buzz(code, uid))}
+          />
+        ) : null}
+      </ActionBar>
     </div>
   );
 }
