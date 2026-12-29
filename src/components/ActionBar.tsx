@@ -1,10 +1,6 @@
 import type { ReactNode } from 'react';
 
-import { Button } from '../ui';
-
-import { KeyHint } from './KeyHint';
-
-interface HostActionBarProps {
+interface ActionBarProps {
   error: string;
   onDismissError: () => void;
   /** What is happening now, such as who is answering. */
@@ -13,7 +9,7 @@ interface HostActionBarProps {
 }
 
 /** Stays at the bottom of the screen, so the next action is always in the same place. */
-export function HostActionBar({ error, onDismissError, status, children }: HostActionBarProps) {
+export function ActionBar({ error, onDismissError, status, children }: ActionBarProps) {
   if (!error && !status && !children) return null;
 
   return (
@@ -29,26 +25,5 @@ export function HostActionBar({ error, onDismissError, status, children }: HostA
       {status ? <div className="text-center font-bold text-cream">{status}</div> : null}
       {children}
     </footer>
-  );
-}
-
-interface JudgeButtonsProps {
-  disabled: boolean;
-  onJudge: (correct: boolean) => void;
-}
-
-/** Disabled rather than hidden when there is nothing to judge, so no other button takes their place. */
-export function JudgeButtons({ disabled, onJudge }: JudgeButtonsProps) {
-  return (
-    <div className="grid grid-cols-2 gap-2">
-      <Button className="min-h-16 text-xl" disabled={disabled} onClick={() => onJudge(true)}>
-        Correct
-        <KeyHint>C</KeyHint>
-      </Button>
-      <Button variant="danger" className="min-h-16 text-xl" disabled={disabled} onClick={() => onJudge(false)}>
-        Incorrect
-        <KeyHint>X</KeyHint>
-      </Button>
-    </div>
   );
 }

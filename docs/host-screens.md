@@ -33,7 +33,7 @@ The same Google host signs in on **two different browsers/devices** (`localStora
 
 The controls are used on phones and laptops. The next action always sits in the bar at the bottom. During a clue, Correct and Incorrect keep their place and are disabled when there is nothing to judge: never hide them or put another button there. Rarely used settings, starting The Last Trumpet and ending the game live in the game menu.
 
-Run host actions through `useHostAction`, which drops double taps and shows errors. Pass judging functions the buzz or team the host was looking at, so a late tap cannot judge a different one.
+Run host actions through `useGameAction`, which drops double taps and shows errors. Pass judging functions the buzz or team the host was looking at, so a late tap cannot judge a different one.
 
 ## Opening cells
 

@@ -44,7 +44,8 @@ export function Conferral({ code, uid, teamId, players, proposals, disabled = fa
           value={text}
           onChange={(event) => setText(event.target.value)}
           placeholder="Propose an answer"
-          className="flex-1"
+          // The scroll margin keeps the field above the buzzer bar when it gets focus.
+          className="min-w-0 flex-1 scroll-mb-60"
           disabled={disabled}
         />
         <Button

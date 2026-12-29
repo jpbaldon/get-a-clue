@@ -10,13 +10,15 @@ interface BuzzButtonProps {
   uid: string;
   clueKey: string;
   live: boolean;
+  /** The team already guessed, so tapping does nothing: it neither buzzes nor starts a cooldown. */
+  lockedOut?: boolean;
   cooldownSeconds?: number;
   onBuzz: () => void;
 }
 
 const BUZZ_COOLDOWN_EVENT = 'get-a-clue-buzz-cooldown';
 
-export function BuzzButton({ code, uid, clueKey, live, cooldownSeconds, onBuzz }: BuzzButtonProps) {
+export function BuzzButton({ code, uid, clueKey, live, lockedOut = false, cooldownSeconds, onBuzz }: BuzzButtonProps) {
   const fillRef = useRef<HTMLSpanElement>(null);
   const cooldownMs = clampBuzzCooldownSeconds(cooldownSeconds) * 1000;
   const scope = `${code}:${uid}:${clueKey}`;
@@ -55,10 +57,11 @@ export function BuzzButton({ code, uid, clueKey, live, cooldownSeconds, onBuzz }
   return (
     <button
       type="button"
-      // Not `disabled`: early taps must still register so they can start the cooldown.
+      disabled={lockedOut}
+      // Only `aria-disabled` otherwise: early taps must still register so they can start the cooldown.
       aria-disabled={!live || cooling}
       onClick={handleClick}
-      className={`buzz-button mb-6 min-h-40 w-full appearance-none rounded-full text-5xl shadow-2xl ${
+      className={`buzz-button block min-h-28 w-full disabled:cursor-not-allowed disabled:opacity-50 appearance-none rounded-full text-5xl shadow-2xl ${
         live ? 'buzz-button-live' : 'buzz-button-idle'
       }`}
     >

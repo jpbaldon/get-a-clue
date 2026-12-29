@@ -4,7 +4,7 @@ import { useCallback, useRef, useState } from 'react';
 
 /** A second tap this soon after the first is treated as a slip, even if the first has already finished. */
 export const MIN_LOCK_MS = 500;
-/** After this long the buttons unlock again, so a lost connection cannot leave the host stuck. */
+/** After this long the buttons unlock again, so a lost connection cannot leave anyone stuck. */
 export const SLOW_ACTION_MS = 8000;
 export const SLOW_ACTION_MESSAGE = 'Still waiting for the game to update. Check your connection.';
 
@@ -20,18 +20,18 @@ async function errorFrom(action: () => Promise<void>): Promise<string> {
   }
 }
 
-interface HostActions {
+interface GameActions {
   /** An action is running, or has only just run. */
   pending: boolean;
   error: string;
   clearError: () => void;
   /** Runs one action at a time. Calls made while one is running are dropped. */
   run: (action: () => Promise<void>) => Promise<void>;
-  /** Runs an action without the lock. For settings, where quick repeated changes must all be saved. */
+  /** Runs an action without the lock. For buzzing, and for settings, where no quick change may be dropped. */
   save: (action: () => Promise<void>) => Promise<void>;
 }
 
-export function useHostAction(): HostActions {
+export function useGameAction(): GameActions {
   const busy = useRef(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
