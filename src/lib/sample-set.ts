@@ -22,6 +22,7 @@ export const SAMPLE_SET: QuestionSet = {
   ownerId: '',
   title: 'Bible Basics Sample',
   updatedAt: 0,
+  categoryCount: 5,
   round1: makeRound(
     [200, 400, 600, 800, 1000],
     ['Creation', 'Patriarchs', 'Exodus', 'Kings', 'Prophets', 'Gospels'],

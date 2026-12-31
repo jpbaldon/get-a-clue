@@ -28,10 +28,13 @@ export function Board({ round, categories, values, used, phase, onOpen, fill = f
       <div
         className={
           fill
-            ? 'grid min-h-0 flex-1 grid-cols-6 gap-1.5'
-            : 'grid min-w-0 grid-cols-6 gap-1 sm:gap-2'
+            ? 'grid min-h-0 flex-1 gap-1.5'
+            : 'grid min-w-0 gap-1 sm:gap-2'
         }
-        style={fill ? { gridTemplateRows: `auto repeat(${values.length}, minmax(0, 1fr))` } : undefined}
+        style={{
+          gridTemplateColumns: `repeat(${categories.length}, minmax(0, 1fr))`,
+          gridTemplateRows: fill ? `auto repeat(${values.length}, minmax(0, 1fr))` : undefined,
+        }}
       >
         {categories.map((category, cat) => (
           <div

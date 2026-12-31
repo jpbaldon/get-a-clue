@@ -59,6 +59,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.restoreAllMocks();
   vi.useRealTimers();
 });
 
@@ -672,7 +673,27 @@ describe('The Last Trumpet', () => {
   });
 });
 
+it('moves to round 2 after the last clue of a five-category round', async () => {
+  const state = makeGame({}, 5);
+  state.public.used = usedCells('round1', 'round1:0:0', 5);
+  start(state);
+  await open();
+  await answer('ann', true);
+  expect(game().meta.round).toBe('round2');
+});
+
 describe('playing again', () => {
+  it('keeps Double Portions in the five categories of a shorter game', async () => {
+    start(makeGame({}, 5));
+    vi.spyOn(Math, 'random').mockReturnValue(0.999);
+    await playAgain(CODE, HOST);
+    expect(Object.keys(game().hostOnly?.doublePortion ?? {}).sort()).toEqual([
+      'round1:4:4',
+      'round2:4:3',
+      'round2:4:4',
+    ]);
+  });
+
   it('resets scores and the board, and picks new Double Portions', async () => {
     const state = makeGame({ team1: 1000, team2: 400 });
     state.meta.phase = 'ended';
