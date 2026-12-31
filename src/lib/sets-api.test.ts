@@ -50,6 +50,11 @@ describe('question sets', () => {
     expect(set?.round1.clues[5][4]).toEqual({ text: '', answer: '', doublePortion: false });
   });
 
+  it.each([undefined, 4, '5'])('play six categories if the saved count is %j', async (categoryCount) => {
+    vi.mocked(getDoc).mockResolvedValue(stored('old', { categoryCount }));
+    expect((await getSet('old'))?.categoryCount).toBe(6);
+  });
+
   it('are listed newest first', async () => {
     vi.mocked(getDocs).mockResolvedValue({
       docs: [stored('a', { updatedAt: 1 }), stored('b', { updatedAt: 3 }), stored('c', { updatedAt: 2 })],
@@ -91,6 +96,13 @@ describe('saving changes to a set', () => {
       'round1.categories': ['Category 1', 'Kings', 'Category 3', 'Category 4', 'Category 5', 'Category 6'],
       updatedAt: expect.any(Number),
     });
+  });
+
+  it('saves a new category count without touching the clues', async () => {
+    const written = await writtenBy((set) => {
+      set.categoryCount = 5;
+    }, completeSet(6));
+    expect(written?.[1]).toEqual({ categoryCount: 5, updatedAt: expect.any(Number) });
   });
 
   it('removes only the marks that the host cleared', async () => {

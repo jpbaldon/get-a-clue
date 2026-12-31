@@ -6,7 +6,7 @@ import { useGameAction } from '@/hooks/useGameAction';
 import { useHostShortcuts } from '@/hooks/useHostShortcuts';
 import { useOpenBuzzingWhenDue } from '@/hooks/useOpenBuzzingWhenDue';
 import { useRevealDoublePortionClue } from '@/hooks/useRevealDoublePortionClue';
-import { CATEGORY_COUNT, LAST_TRUMPET, ROUND1_LABEL, ROUND2_LABEL, ROW_COUNT } from '@/lib/constants';
+import { LAST_TRUMPET, ROUND1_LABEL, ROUND2_LABEL, ROW_COUNT } from '@/lib/constants';
 import {
   acknowledgeBuzz,
   adjustTeamScore,
@@ -29,6 +29,7 @@ import {
   openCell,
   playAgain,
   revealSkip,
+  roundCategoryCount,
   setBuzzCooldownSeconds,
   setBuzzHandicapMaxSeconds,
   setBuzzOnDelay,
@@ -140,7 +141,9 @@ export function HostControl({ code, hostId, game, setData }: HostControlProps) {
   const categories = round === 'round1' ? game.public.round1Categories : game.public.round2Categories;
   const values = round === 'round1' ? game.public.round1Values : game.public.round2Values;
   const usedCount = Object.values(game.public.used ?? {}).filter(Boolean).length;
-  const unusedCount = CATEGORY_COUNT * ROW_COUNT * 2 - usedCount;
+  const cellCount =
+    (roundCategoryCount(game.public, 'round1') + roundCategoryCount(game.public, 'round2')) * ROW_COUNT;
+  const unusedCount = cellCount - usedCount;
 
   useEffect(() => {
     if (phase === 'buzzOpen' && buzz) {

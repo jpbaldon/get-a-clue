@@ -4,7 +4,11 @@ export const ROUND2_LABEL = 'Round 2';
 export const DOUBLE_PORTION = 'Double Portion';
 export const LAST_TRUMPET = 'The Last Trumpet';
 
-export const CATEGORY_COUNT = 6;
+/** Categories per round a question set may use. */
+export const CATEGORY_COUNT_OPTIONS = [5, 6] as const;
+export const DEFAULT_CATEGORY_COUNT = 5;
+/** Every set stores this many categories per round, even if it plays fewer. */
+export const MAX_CATEGORY_COUNT = 6;
 export const ROW_COUNT = 5;
 export const ROUND1_VALUES = [200, 400, 600, 800, 1000] as const;
 export const ROUND2_VALUES = [400, 800, 1200, 1600, 2000] as const;

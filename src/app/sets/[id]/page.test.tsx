@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
-import { saveSetChanges } from '@/lib/sets-api';
+import { getSet, saveSetChanges } from '@/lib/sets-api';
 import { completeSet } from '@/test/fixtures';
 
 import SetEditorPage from './page';
@@ -14,7 +14,7 @@ vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: mocks.push }),
 }));
 vi.mock('@/lib/sets-api', () => ({
-  getSet: async () => completeSet(),
+  getSet: vi.fn(async () => completeSet()),
   saveSetChanges: vi.fn(async () => undefined),
 }));
 
@@ -83,4 +83,30 @@ it('saves when the host leaves by a link', async () => {
   await settle();
   expect(savedTitles()).toEqual(['Left']);
   expect(asksBeforeClosing()).toBe(false);
+});
+
+it('changes the category count of an unfinished set without losing the sixth category', async () => {
+  const set = completeSet(6);
+  set.round1.clues[0][0].answer = '';
+  vi.mocked(getSet).mockResolvedValueOnce(set);
+  render(<SetEditorPage />);
+  await screen.findByDisplayValue('round1 clue 5:4');
+  const choose = (count: number) =>
+    fireEvent.change(screen.getByLabelText('Categories per round'), { target: { value: String(count) } });
+
+  choose(5);
+  expect(screen.queryByDisplayValue('round1 clue 5:4')).toBeNull();
+  expect(screen.queryByText(/saved but not played/)).not.toBeNull();
+  fireEvent.change(screen.getByDisplayValue('round1 clue 4:4'), { target: { value: 'edited' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save now' }));
+  await settle();
+  const [, saved] = vi.mocked(saveSetChanges).mock.calls[0];
+  expect(saved.categoryCount).toBe(5);
+  expect(saved.round1.clues[4][4].text).toBe('edited');
+  expect(saved.round1.clues[5]).toEqual(set.round1.clues[5]);
+  expect(saved.round2.categories).toHaveLength(6);
+
+  choose(6);
+  expect(screen.queryByDisplayValue('round1 clue 5:4')).not.toBeNull();
+  expect(screen.queryByText(/saved but not played/)).toBeNull();
 });

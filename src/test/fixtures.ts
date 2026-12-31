@@ -1,11 +1,11 @@
-import { newQuestionSetDraft } from '@/lib/question-set';
-import type { GameState, QuestionSet, RoundId, Team } from '@/lib/types';
+import { newQuestionSetDraft, setInPlay } from '@/lib/question-set';
+import type { CategoryCount, GameState, QuestionSet, RoundId, Team } from '@/lib/types';
 
 export const CODE = 'ABC234';
 export const HOST = 'host';
 
-/** A finished set whose text names its cell, such as `round1 clue 0:2`. */
-export function completeSet(): QuestionSet {
+/** A finished set whose text names its cell, such as `round1 clue 0:2`. All six categories are filled in, whatever the count. */
+export function completeSet(categoryCount: CategoryCount = 6): QuestionSet {
   const set = newQuestionSetDraft(HOST);
   (['round1', 'round2'] as const).forEach((round) => {
     set[round].clues = set[round].clues.map((category, cat) =>
@@ -20,6 +20,7 @@ export function completeSet(): QuestionSet {
     ...set,
     id: 'set1',
     title: 'Test Set',
+    categoryCount,
     lastTrumpet: { category: 'Finale', clue: 'final clue', answer: 'final answer' },
   };
 }
@@ -30,10 +31,13 @@ function makeTeam(name: string, memberUids: string[], score = 0): Team {
 
 /**
  * Two teams on the round 1 board: ann and abe on team1, bob on team2. Ann has control.
- * The only round 1 Double Portion is the $1000 clue in the last category (5:4).
+ * The only round 1 Double Portion is the $1000 clue in the last category (5:4 with six categories).
  */
-export function makeGame(scores: { team1?: number; team2?: number } = {}): GameState {
-  const set = completeSet();
+export function makeGame(
+  scores: { team1?: number; team2?: number } = {},
+  categoryCount: CategoryCount = 6,
+): GameState {
+  const set = setInPlay(completeSet(categoryCount));
   const at = Date.now();
   return {
     meta: {
@@ -100,7 +104,7 @@ export function makeGame(scores: { team1?: number; team2?: number } = {}): GameS
         lastTrumpet: set.lastTrumpet.clue,
       },
       lastTrumpetCategory: set.lastTrumpet.category,
-      doublePortion: { 'round1:5:4': true },
+      doublePortion: { [`round1:${categoryCount - 1}:4`]: true },
     },
     hostDevices: { board: { deviceId: 'tv', at }, control: { deviceId: 'phone', at } },
     undo: null,
@@ -108,9 +112,9 @@ export function makeGame(scores: { team1?: number; team2?: number } = {}): GameS
 }
 
 /** Every cell of a round marked used, except the one given. */
-export function usedCells(round: RoundId, except = ''): Record<string, boolean> {
+export function usedCells(round: RoundId, except = '', categoryCount: CategoryCount = 6): Record<string, boolean> {
   const used: Record<string, boolean> = {};
-  for (let cat = 0; cat < 6; cat += 1) {
+  for (let cat = 0; cat < categoryCount; cat += 1) {
     for (let row = 0; row < 5; row += 1) {
       const key = `${round}:${cat}:${row}`;
       if (key !== except) used[key] = true;

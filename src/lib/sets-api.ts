@@ -12,11 +12,18 @@ import {
   where,
 } from 'firebase/firestore';
 
-import { CATEGORY_COUNT, LAST_TRUMPET_DISPLAYED_KEY, ROW_COUNT } from './constants';
+import { CATEGORY_COUNT_OPTIONS, LAST_TRUMPET_DISPLAYED_KEY, MAX_CATEGORY_COUNT, ROW_COUNT } from './constants';
 import { getFs } from './firebase';
 import { newQuestionSetDraft } from './question-set';
 import { SAMPLE_SET } from './sample-set';
-import { cellKey, type Clue, type LastTrumpetData, type QuestionSet, type RoundData } from './types';
+import {
+  cellKey,
+  type CategoryCount,
+  type Clue,
+  type LastTrumpetData,
+  type QuestionSet,
+  type RoundData,
+} from './types';
 
 const COLLECTION = 'questionSets';
 
@@ -40,7 +47,7 @@ function cluesFromDoc(raw: unknown): Clue[][] {
       ? (raw as Record<string, Clue>)
       : {};
 
-  return Array.from({ length: CATEGORY_COUNT }, (_, cat) =>
+  return Array.from({ length: MAX_CATEGORY_COUNT }, (_, cat) =>
     Array.from({ length: ROW_COUNT }, (_, row) => {
       const clue = map[clueKey(cat, row)];
       return {
@@ -68,10 +75,15 @@ interface StoredRound {
 
 function decodeRound(raw: StoredRound | undefined): RoundData {
   return {
-    categories: raw?.categories ?? Array.from({ length: CATEGORY_COUNT }, () => ''),
+    categories: raw?.categories ?? Array.from({ length: MAX_CATEGORY_COUNT }, () => ''),
     values: raw?.values ?? [],
     clues: cluesFromDoc(raw?.clues),
   };
+}
+
+/** Sets saved before the count could be chosen all have six categories. */
+function categoryCountFromDoc(raw: unknown): CategoryCount {
+  return CATEGORY_COUNT_OPTIONS.find((count) => count === raw) ?? MAX_CATEGORY_COUNT;
 }
 
 function displayedKeysFromDoc(raw: unknown): string[] {
@@ -84,6 +96,7 @@ function toFirestore(set: Omit<QuestionSet, 'id'>) {
     ownerId: set.ownerId,
     title: set.title,
     updatedAt: set.updatedAt,
+    categoryCount: set.categoryCount,
     round1: encodeRound(set.round1),
     round2: encodeRound(set.round2),
     lastTrumpet: set.lastTrumpet,
@@ -97,6 +110,7 @@ function normalizeSet(id: string, data: Record<string, unknown>): QuestionSet {
     ownerId: String(data.ownerId ?? ''),
     title: String(data.title ?? ''),
     updatedAt: Number(data.updatedAt ?? 0),
+    categoryCount: categoryCountFromDoc(data.categoryCount),
     round1: decodeRound(data.round1 as StoredRound | undefined),
     round2: decodeRound(data.round2 as StoredRound | undefined),
     lastTrumpet: {
@@ -139,6 +153,7 @@ export async function saveSetChanges(before: QuestionSet, after: QuestionSet): P
   const clearedKeys = new Set(before.displayedKeys.filter((key) => !after.displayedKeys.includes(key)));
 
   if (after.title !== before.title) changes.title = after.title;
+  if (after.categoryCount !== before.categoryCount) changes.categoryCount = after.categoryCount;
 
   (['round1', 'round2'] as const).forEach((round) => {
     const { categories, clues } = after[round];

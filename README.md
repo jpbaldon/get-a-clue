@@ -54,6 +54,10 @@ pnpm test:watch
 
 The set editor saves by itself: two seconds after the host stops typing, at least every 15 seconds while they type, and when they leave the page or switch tabs. The corner of the page shows whether everything is saved. If the host closes the tab with unsaved changes, the browser asks first. Each save writes only what changed, so it does not undo changes made elsewhere, such as a live game marking clues as shown.
 
+## Categories per Round
+
+Each question set has 5 or 6 categories per round, chosen in the set editor. New sets start with 5. Sets made before this choice existed have 6. The host can change it at any time, even on an unfinished set. Choosing 5 leaves the last category of each round out of the game, but its clues stay saved with the set and come back if the host chooses 6 again. A set can be hosted once every category it plays is finished. A room keeps the number its set had when the room was created.
+
 ## Extra Wait for Top Players
 
 In team games, a player who has answered more buzz-ins correctly than their connected teammates' average waits slightly longer for a live buzzer: 0.1 seconds for each full correct answer above the average. The host sets the longest wait (0.5 seconds by default, or off). Someone on every team always has no extra wait. Waits are set when a clue opens and do not change during it. Free-for-all games have no extra wait.

@@ -304,6 +304,15 @@ describe('game menu', () => {
     expect(setBuzzCooldownSeconds).toHaveBeenCalledTimes(2);
   });
 
+  it.each([[5, 49], [6, 59]] as const)('with %i categories, counts %i unopened clues after one is used', (count, unopened) => {
+    const game = makeGame({ team1: 800 }, count);
+    game.public.used = { 'round1:0:0': true };
+    render(show(game));
+    tap('Game menu');
+    tap('Start The Last Trumpet');
+    expect(screen.queryByText(new RegExp(`^${unopened} clues were never opened`))).not.toBeNull();
+  });
+
   it('does not start The Last Trumpet when no team can play it', () => {
     render(show(makeGame()));
     tap('Game menu');

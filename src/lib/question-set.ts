@@ -1,4 +1,11 @@
-import { CATEGORY_COUNT, LAST_TRUMPET_DISPLAYED_KEY, ROW_COUNT, ROUND1_VALUES, ROUND2_VALUES } from './constants';
+import {
+  DEFAULT_CATEGORY_COUNT,
+  LAST_TRUMPET_DISPLAYED_KEY,
+  MAX_CATEGORY_COUNT,
+  ROW_COUNT,
+  ROUND1_VALUES,
+  ROUND2_VALUES,
+} from './constants';
 import { cellKey, type Clue, type QuestionSet, type RoundData, type RoundId } from './types';
 
 const emptyClue = (): Clue => ({
@@ -11,9 +18,9 @@ export function emptyRound(round: RoundId): RoundData {
   const values = round === 'round1' ? [...ROUND1_VALUES] : [...ROUND2_VALUES];
 
   return {
-    categories: Array.from({ length: CATEGORY_COUNT }, (_, index) => `Category ${index + 1}`),
+    categories: Array.from({ length: MAX_CATEGORY_COUNT }, (_, index) => `Category ${index + 1}`),
     values,
-    clues: Array.from({ length: CATEGORY_COUNT }, () =>
+    clues: Array.from({ length: MAX_CATEGORY_COUNT }, () =>
       Array.from({ length: ROW_COUNT }, emptyClue),
     ),
   };
@@ -27,6 +34,7 @@ export function newQuestionSetDraft(ownerId: string): QuestionSet {
     ownerId,
     title: 'Untitled Set',
     updatedAt: now,
+    categoryCount: DEFAULT_CATEGORY_COUNT,
     round1: emptyRound('round1'),
     round2: emptyRound('round2'),
     lastTrumpet: {
@@ -36,6 +44,32 @@ export function newQuestionSetDraft(ownerId: string): QuestionSet {
     },
     displayedKeys: [],
   };
+}
+
+type SetRounds = Pick<QuestionSet, 'categoryCount' | 'round1' | 'round2'>;
+
+/** The set without the categories that are saved but not played. */
+export function setInPlay<T extends SetRounds>(set: T): T {
+  const trim = (round: RoundData): RoundData => ({
+    ...round,
+    categories: round.categories.slice(0, set.categoryCount),
+    clues: round.clues.slice(0, set.categoryCount),
+  });
+  return { ...set, round1: trim(set.round1), round2: trim(set.round2) };
+}
+
+/** True if the set has clues or answers in categories it does not play. */
+export function hasUnplayedClues(set: SetRounds): boolean {
+  return [set.round1, set.round2].some((round) =>
+    round.clues.slice(set.categoryCount).flat().some((clue) => clue.text.trim() || clue.answer.trim()),
+  );
+}
+
+/** Displayed marks, leaving out clues in categories the set does not play. */
+export function displayedKeysInPlay(set: Pick<QuestionSet, 'categoryCount' | 'displayedKeys'>): string[] {
+  return (set.displayedKeys ?? []).filter(
+    (key) => key === LAST_TRUMPET_DISPLAYED_KEY || Number(key.split(':')[1]) < set.categoryCount,
+  );
 }
 
 export function clueWasDisplayed(set: Pick<QuestionSet, 'displayedKeys'>, round: RoundId, cat: number, row: number): boolean {
@@ -77,6 +111,8 @@ export function lastTrumpetComplete(set: Pick<QuestionSet, 'lastTrumpet'>): bool
   );
 }
 
-export function setComplete(set: Pick<QuestionSet, 'round1' | 'round2' | 'lastTrumpet'>): boolean {
-  return roundComplete(set.round1) && roundComplete(set.round2) && lastTrumpetComplete(set);
+/** Categories that are saved but not played may be left unfinished. */
+export function setComplete(set: SetRounds & Pick<QuestionSet, 'lastTrumpet'>): boolean {
+  const { round1, round2 } = setInPlay(set);
+  return roundComplete(round1) && roundComplete(round2) && lastTrumpetComplete(set);
 }
