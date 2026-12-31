@@ -1,6 +1,7 @@
 'use client';
 
 import { useParams, useRouter } from 'next/navigation';
+import { useEffect, useRef, useState } from 'react';
 
 import { Button, PageShell, TextField } from '@/components/ui';
 import { useQuestionSet } from '@/hooks/useQuestionSets';
@@ -58,10 +59,25 @@ export default function SetEditorPage() {
   const saveProblem = saveStatus === 'slow' || saveStatus === 'error';
   const played = setData ? setInPlay(setData) : null;
 
+  const [leaving, setLeaving] = useState(false);
+  const mounted = useRef(false);
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+
   const goBack = async () => {
+    if (leaving) return;
+    setLeaving(true);
     const timeout = new Promise<boolean>((resolve) => window.setTimeout(() => resolve(false), LEAVE_WAIT_MS));
     const saved = await Promise.race([saveNow(), timeout]);
+    // The host may have left by another link while this waited.
+    if (!mounted.current) return;
     if (saved || window.confirm('Your latest changes have not been saved. Leave anyway?')) router.push('/sets');
+    else setLeaving(false);
   };
 
   return (
@@ -82,8 +98,8 @@ export default function SetEditorPage() {
               <Button disabled={saveStatus === 'saved'} onClick={() => void saveNow()}>
                 Save now
               </Button>
-              <Button variant="secondary" onClick={() => void goBack()}>
-                Back
+              <Button variant="secondary" disabled={leaving} onClick={() => void goBack()}>
+                {leaving ? 'Saving…' : 'Back'}
               </Button>
             </div>
           </div>
