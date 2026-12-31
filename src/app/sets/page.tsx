@@ -10,7 +10,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { useQuestionSets } from '@/hooks/useQuestionSets';
 import { DEFAULT_MAX_PLAYERS, MAX_PLAYERS_TEAMS, MIN_PLAYERS } from '@/lib/constants';
 import { createGame } from '@/lib/game';
-import { setComplete } from '@/lib/question-set';
+import { displayedKeysInPlay, setComplete } from '@/lib/question-set';
 import { getSet } from '@/lib/sets-api';
 
 export default function SetsPage() {
@@ -78,16 +78,16 @@ export default function SetsPage() {
           <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
             {sets.map((setData) => {
               const complete = setComplete(setData);
+              const shownCount = displayedKeysInPlay(setData).length;
 
               return (
                 <article key={setData.id} className="rounded-2xl border border-cream/15 bg-white/5 p-4">
                   <h2 className="mb-1 text-2xl font-black">{setData.title}</h2>
                   <p className="mb-4 text-sm text-cream/60">
                     Updated {new Date(setData.updatedAt).toLocaleString()}
+                    {` · ${setData.categoryCount} categories per round`}
                     {complete ? null : ' · Incomplete'}
-                    {(setData.displayedKeys ?? []).length > 0
-                      ? ` · ${setData.displayedKeys.length} shown in games`
-                      : null}
+                    {shownCount > 0 ? ` · ${shownCount} shown in games` : null}
                   </p>
                   <div className="flex flex-wrap gap-2">
                     <Link prefetch={false} className="rounded-xl border border-cream/30 px-4 py-2 font-bold hover:bg-white/10" href={`/sets/${setData.id}`}>

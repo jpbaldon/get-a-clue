@@ -30,8 +30,8 @@ beforeEach(() => {
 });
 
 describe('question sets', () => {
-  it('load back as they were saved', async () => {
-    const set = completeSet();
+  it.each([5, 6] as const)('with %i categories load back as they were saved', async (categoryCount) => {
+    const set = completeSet(categoryCount);
     await saveSet(set);
     const [path, payload] = vi.mocked(setDoc).mock.calls[0] as unknown as [string, Record<string, unknown>];
     expect(path).toBe('questionSets/set1');
@@ -53,6 +53,11 @@ describe('question sets', () => {
     const set = await getSet('old');
     expect(set).toMatchObject({ title: 'Old', ownerId: '', displayedKeys: ['a'] });
     expect(set?.round1.clues[5][4]).toEqual({ text: '', answer: '', doublePortion: false });
+  });
+
+  it.each([undefined, 4, '5'])('play six categories if the saved count is %j', async (categoryCount) => {
+    vi.mocked(getDoc).mockResolvedValue(stored('old', { categoryCount }));
+    expect((await getSet('old'))?.categoryCount).toBe(6);
   });
 
   it('are listed newest first', async () => {

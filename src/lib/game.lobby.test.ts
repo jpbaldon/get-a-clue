@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { listenerCount, peek, resetFakeRtdb, seed } from '@/test/fake-rtdb';
 import { CODE, completeSet, HOST, makeGame } from '@/test/fixtures';
@@ -54,6 +54,10 @@ beforeEach(() => {
   auth.currentUser = null;
 });
 
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
 describe('creating a game', () => {
   it('opens a lobby and keeps clues and answers out of the public data', async () => {
     const code = await createGame(HOST, completeSet(), { teamCount: 99, maxPlayers: 1 });
@@ -63,6 +67,14 @@ describe('creating a game', () => {
     expect(Object.keys(created.teams)).toHaveLength(6);
     expect(created.hostOnly?.answers.round1[0][0]).toBe('round1 answer 0:0');
     expect(JSON.stringify(created.public)).not.toMatch(/clue \d|answer \d|final/i);
+  });
+
+  it('leaves out categories the set does not play', async () => {
+    const code = await createGame(HOST, completeSet(5));
+    const created = peek<GameState>(`games/${code}`);
+    expect(created.public.round1Categories).toHaveLength(5);
+    expect(created.public.round2Categories).toHaveLength(5);
+    expect(JSON.stringify(created)).not.toMatch(/(clue|answer) 5:/);
   });
 
   it('rejects an incomplete set', async () => {
@@ -208,6 +220,19 @@ describe('changing teams', () => {
 });
 
 describe('starting', () => {
+  it('puts Double Portions only in categories that are played', async () => {
+    const state = makeGame({}, 5);
+    state.meta.phase = 'lobby';
+    seed(`games/${CODE}`, state);
+    vi.spyOn(Math, 'random').mockReturnValue(0.999);
+    await startGame(CODE, HOST);
+    expect(Object.keys(game().hostOnly?.doublePortion ?? {}).sort()).toEqual([
+      'round1:4:4',
+      'round2:4:3',
+      'round2:4:4',
+    ]);
+  });
+
   it('closes the gap left by an empty team', async () => {
     startLobby((state) => {
       state.teams.team3 = { ...state.teams.team2, name: 'Bobcats' };

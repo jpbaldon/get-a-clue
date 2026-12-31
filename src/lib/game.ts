@@ -13,7 +13,6 @@ import {
 
 import {
   BUZZ_HANDICAP_STEP_MS,
-  CATEGORY_COUNT,
   DEFAULT_BUZZ_COOLDOWN_SECONDS,
   DEFAULT_BUZZ_DELAY_SECONDS,
   DEFAULT_BUZZ_HANDICAP_SECONDS,
@@ -50,7 +49,7 @@ import {
   WAGER_FLOOR,
 } from './constants';
 import { getFirebaseAuth, getRtdb, isPermissionDenied } from './firebase';
-import { setComplete } from './question-set';
+import { setComplete, setInPlay } from './question-set';
 import { markSetCluesDisplayed } from './sets-api';
 import type {
   Buzz,
@@ -369,9 +368,17 @@ function makePublic(set: QuestionSet): GamePublic {
   };
 }
 
-function allCellKeys(round: RoundId): string[] {
+type RoundCategories = Pick<GamePublic, 'round1Categories' | 'round2Categories'>;
+
+/** A game keeps the category count its question set had when the room was created. */
+export function roundCategoryCount(gamePublic: RoundCategories, round: RoundId): number {
+  return (round === 'round1' ? gamePublic.round1Categories : gamePublic.round2Categories).length;
+}
+
+function allCellKeys(gamePublic: RoundCategories, round: RoundId): string[] {
   const keys: string[] = [];
-  for (let cat = 0; cat < CATEGORY_COUNT; cat += 1) {
+  const categoryCount = roundCategoryCount(gamePublic, round);
+  for (let cat = 0; cat < categoryCount; cat += 1) {
     for (let row = 0; row < ROW_COUNT; row += 1) {
       keys.push(cellKey(round, cat, row));
     }
@@ -389,11 +396,11 @@ function pickRandomKeys(keys: string[], count: number): string[] {
   return picked;
 }
 
-function assignDoublePortions(): Record<string, boolean> {
+function assignDoublePortions(gamePublic: RoundCategories): Record<string, boolean> {
   return Object.fromEntries(
     [
-      ...pickRandomKeys(allCellKeys('round1'), DOUBLE_PORTION_ROUND1_COUNT),
-      ...pickRandomKeys(allCellKeys('round2'), DOUBLE_PORTION_ROUND2_COUNT),
+      ...pickRandomKeys(allCellKeys(gamePublic, 'round1'), DOUBLE_PORTION_ROUND1_COUNT),
+      ...pickRandomKeys(allCellKeys(gamePublic, 'round2'), DOUBLE_PORTION_ROUND2_COUNT),
     ].map((key) => [key, true]),
   );
 }
@@ -506,13 +513,7 @@ function getRoundValues(round: RoundId): readonly number[] {
 }
 
 function allCellsUsed(game: GameState, round: RoundId): boolean {
-  for (let cat = 0; cat < 6; cat += 1) {
-    for (let row = 0; row < 5; row += 1) {
-      if (!game.public.used?.[cellKey(round, cat, row)]) return false;
-    }
-  }
-
-  return true;
+  return allCellKeys(game.public, round).every((key) => game.public.used?.[key]);
 }
 
 function getHighestFaceValue(round: RoundId): number {
@@ -769,6 +770,7 @@ export async function createGame(hostId: string, setData: QuestionSet, options: 
     throw new Error('This set is incomplete. Fill every clue and answer first.');
   }
 
+  const playedSet = setInPlay(setData);
   const mode = options.mode ?? 'teams';
   const maxPlayers = clamp(options.maxPlayers ?? DEFAULT_MAX_PLAYERS, MIN_PLAYERS, MAX_PLAYERS_TEAMS);
   const teamCount =
@@ -803,11 +805,11 @@ export async function createGame(hostId: string, setData: QuestionSet, options: 
 
     await set(ref(getRtdb(), gamePath(code)), {
       meta,
-      public: makePublic(setData),
+      public: makePublic(playedSet),
       players: {},
       teams: mode === 'ffa' ? {} : makeTeams(teamCount),
       lastTrumpet: {},
-      hostOnly: makeHostOnly(setData),
+      hostOnly: makeHostOnly(playedSet),
       hostDevices: {},
       undo: null,
     });
@@ -1236,7 +1238,7 @@ export async function startGame(code: string, hostId: string): Promise<void> {
 
     const nextGame = { ...game, teams, players } as GameState;
     const controlPlayerId = pickRoundOneControl(nextGame);
-    const doublePortion = assignDoublePortions();
+    const doublePortion = assignDoublePortions(game.public);
 
     return {
       ...nextGame,
@@ -1872,7 +1874,7 @@ export async function playAgain(code: string, hostId: string): Promise<void> {
     if (game.hostOnly) {
       game.hostOnly = {
         ...game.hostOnly,
-        doublePortion: assignDoublePortions(),
+        doublePortion: assignDoublePortions(game.public),
       };
     }
     return game;

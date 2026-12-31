@@ -6,15 +6,18 @@ import { useEffect, useState } from 'react';
 import { Button, PageShell, TextField } from '@/components/ui';
 import { useAuth } from '@/hooks/useAuth';
 import { useQuestionSet } from '@/hooks/useQuestionSets';
-import { LAST_TRUMPET, ROUND1_LABEL, ROUND2_LABEL } from '@/lib/constants';
+import { CATEGORY_COUNT_OPTIONS, LAST_TRUMPET, ROUND1_LABEL, ROUND2_LABEL } from '@/lib/constants';
 import {
   clueWasDisplayed,
+  displayedKeysInPlay,
+  hasUnplayedClues,
   lastTrumpetWasDisplayed,
   setComplete,
+  setInPlay,
   withoutDisplayedClue,
   withoutDisplayedLastTrumpet,
 } from '@/lib/question-set';
-import type { QuestionSet, RoundId } from '@/lib/types';
+import type { CategoryCount, QuestionSet, RoundId } from '@/lib/types';
 
 const SAVE_BANNER_MS = 4000;
 
@@ -54,6 +57,8 @@ export default function SetEditorPage() {
     return () => window.clearTimeout(timer);
   }, [message, savedAt]);
 
+  const played = setData ? setInPlay(setData) : null;
+
   const updateSet = (updater: (setData: QuestionSet) => QuestionSet) => {
     if (!setData) return;
     setSetData(updater(setData));
@@ -74,7 +79,7 @@ export default function SetEditorPage() {
   return (
     <PageShell>
       {loading ? <p>Loading set...</p> : null}
-      {setData ? (
+      {setData && played ? (
         <section className="space-y-6">
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div>
@@ -92,12 +97,37 @@ export default function SetEditorPage() {
               </Button>
             </div>
           </div>
+          <div>
+            <label htmlFor="category-count" className="mb-2 block text-sm font-bold">
+              Categories per round
+            </label>
+            <select
+              id="category-count"
+              value={setData.categoryCount}
+              onChange={(event) => {
+                const categoryCount = Number(event.target.value) as CategoryCount;
+                updateSet((current) => ({ ...current, categoryCount }));
+              }}
+              className="rounded-xl border border-cream/30 bg-navy-2 px-3 py-2"
+            >
+              {CATEGORY_COUNT_OPTIONS.map((count) => (
+                <option key={count} value={count}>
+                  {count}
+                </option>
+              ))}
+            </select>
+            {hasUnplayedClues(setData) ? (
+              <p className="mt-2 text-sm text-gold">
+                The sixth category in each round is saved but not played. Choose 6 to bring it back.
+              </p>
+            ) : null}
+          </div>
           {setComplete(setData) ? null : (
             <p className="text-sm text-cream/70">
               You can save a draft at any time. Hosting requires every category, clue, and answer.
             </p>
           )}
-          {(setData.displayedKeys ?? []).length > 0 ? (
+          {displayedKeysInPlay(setData).length > 0 ? (
             <p className="text-sm text-gold">
               Gold “Shown” marks clues opened in a game. Replace those, or keep unmarked clues to reuse.
               Editing a clue or answer clears its mark.
@@ -118,8 +148,11 @@ export default function SetEditorPage() {
                   Double Portion cells are chosen at random when the game starts.
                 </p>
               </div>
-              <div className="grid min-w-[1100px] grid-cols-6 gap-2 overflow-x-auto">
-                {setData[round].categories.map((category, cat) => (
+              <div
+                className="grid min-w-[1100px] gap-2 overflow-x-auto"
+                style={{ gridTemplateColumns: `repeat(${setData.categoryCount}, minmax(0, 1fr))` }}
+              >
+                {played[round].categories.map((category, cat) => (
                   <TextField
                     key={cat}
                     value={category}
@@ -138,7 +171,7 @@ export default function SetEditorPage() {
                   />
                 ))}
                 {setData[round].clues[0].map((_, row) =>
-                  setData[round].categories.map((_, cat) => {
+                  played[round].categories.map((_, cat) => {
                     const clue = setData[round].clues[cat][row];
                     const shown = clueWasDisplayed(setData, round, cat, row);
 

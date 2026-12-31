@@ -1,3 +1,6 @@
+import type { CATEGORY_COUNT_OPTIONS } from './constants';
+
+export type CategoryCount = (typeof CATEGORY_COUNT_OPTIONS)[number];
 export type GameMode = 'ffa' | 'teams';
 export type RoundId = 'round1' | 'round2';
 export type Phase =
@@ -36,6 +39,8 @@ export interface QuestionSet {
   ownerId: string;
   title: string;
   updatedAt: number;
+  /** Categories played per round. Any after these are saved with the set but not played. */
+  categoryCount: CategoryCount;
   round1: RoundData;
   round2: RoundData;
   lastTrumpet: LastTrumpetData;
