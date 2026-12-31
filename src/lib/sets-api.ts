@@ -1,5 +1,6 @@
 import {
   addDoc,
+  arrayRemove,
   arrayUnion,
   collection,
   deleteDoc,
@@ -7,16 +8,15 @@ import {
   getDoc,
   getDocs,
   query,
-  setDoc,
   updateDoc,
   where,
 } from 'firebase/firestore';
 
-import { CATEGORY_COUNT, ROW_COUNT } from './constants';
+import { CATEGORY_COUNT, LAST_TRUMPET_DISPLAYED_KEY, ROW_COUNT } from './constants';
 import { getFs } from './firebase';
 import { newQuestionSetDraft } from './question-set';
 import { SAMPLE_SET } from './sample-set';
-import type { Clue, LastTrumpetData, QuestionSet, RoundData } from './types';
+import { cellKey, type Clue, type LastTrumpetData, type QuestionSet, type RoundData } from './types';
 
 const COLLECTION = 'questionSets';
 
@@ -125,20 +125,47 @@ export async function getSet(id: string): Promise<QuestionSet | null> {
   return normalizeSet(snapshot.id, snapshot.data() as Record<string, unknown>);
 }
 
-export async function saveSet(set: { id?: string } & Omit<QuestionSet, 'id'>): Promise<string> {
-  const { id, ...data } = {
-    ...set,
-    updatedAt: Date.now(),
-  };
-  const payload = toFirestore(data);
-
-  if (id) {
-    await setDoc(doc(getFs(), COLLECTION, id), payload);
-    return id;
-  }
-
-  const created = await addDoc(collection(getFs(), COLLECTION), payload);
+async function addSet(set: Omit<QuestionSet, 'id'>): Promise<string> {
+  const created = await addDoc(collection(getFs(), COLLECTION), toFirestore({ ...set, updatedAt: Date.now() }));
   return created.id;
+}
+
+/**
+ * Saves only what differs between two versions of a set. A live game or another tab may have changed the
+ * rest since this one loaded, such as by marking clues as shown.
+ */
+export async function saveSetChanges(before: QuestionSet, after: QuestionSet): Promise<void> {
+  const changes: Record<string, unknown> = {};
+  const clearedKeys = new Set(before.displayedKeys.filter((key) => !after.displayedKeys.includes(key)));
+
+  if (after.title !== before.title) changes.title = after.title;
+
+  (['round1', 'round2'] as const).forEach((round) => {
+    const { categories, clues } = after[round];
+    if (categories.some((category, cat) => category !== before[round].categories[cat])) {
+      changes[`${round}.categories`] = categories;
+    }
+    clues.forEach((category, cat) => {
+      category.forEach((clue, row) => {
+        const old = before[round].clues[cat][row];
+        if (clue.text === old.text && clue.answer === old.answer) return;
+        changes[`${round}.clues.${clueKey(cat, row)}`] = clue;
+        // A game may have marked the old clue as shown after this editor loaded.
+        clearedKeys.add(cellKey(round, cat, row));
+      });
+    });
+  });
+
+  (['category', 'clue', 'answer'] as const).forEach((field) => {
+    if (after.lastTrumpet[field] === before.lastTrumpet[field]) return;
+    changes[`lastTrumpet.${field}`] = after.lastTrumpet[field];
+    clearedKeys.add(LAST_TRUMPET_DISPLAYED_KEY);
+  });
+
+  if (clearedKeys.size > 0) changes.displayedKeys = arrayRemove(...clearedKeys);
+  if (Object.keys(changes).length === 0) return;
+
+  await updateDoc(doc(getFs(), COLLECTION, after.id), { ...changes, updatedAt: Date.now() });
 }
 
 export async function deleteSet(id: string): Promise<void> {
@@ -146,14 +173,13 @@ export async function deleteSet(id: string): Promise<void> {
 }
 
 export async function createSet(ownerId: string): Promise<string> {
-  return saveSet(newQuestionSetDraft(ownerId));
+  return addSet(newQuestionSetDraft(ownerId));
 }
 
 export async function createSampleSet(ownerId: string): Promise<string> {
-  return saveSet({
+  return addSet({
     ...SAMPLE_SET,
     ownerId,
-    updatedAt: Date.now(),
     displayedKeys: [],
   });
 }

@@ -1,8 +1,9 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { createSampleSet, createSet, deleteSet, getSet, listSets, saveSet } from '@/lib/sets-api';
+import { SetAutosaver, type SaveStatus } from '@/lib/set-autosaver';
+import { createSampleSet, createSet, deleteSet, getSet, listSets, saveSetChanges } from '@/lib/sets-api';
 import type { QuestionSet } from '@/lib/types';
 
 export function useQuestionSets(ownerId: string | undefined) {
@@ -50,12 +51,35 @@ export function useQuestionSets(ownerId: string | undefined) {
   };
 }
 
+/** Saves when the tab is hidden, and warns before it closes with unsaved changes. Returns a function that stops both. */
+function saveOnLeave(saver: SetAutosaver): () => void {
+  const onVisibilityChange = () => {
+    if (document.visibilityState === 'hidden') void saver.flush();
+  };
+  const onBeforeUnload = (event: BeforeUnloadEvent) => {
+    if (!saver.hasUnsavedChanges) return;
+    void saver.flush();
+    event.preventDefault();
+  };
+  document.addEventListener('visibilitychange', onVisibilityChange);
+  window.addEventListener('beforeunload', onBeforeUnload);
+
+  return () => {
+    document.removeEventListener('visibilitychange', onVisibilityChange);
+    window.removeEventListener('beforeunload', onBeforeUnload);
+  };
+}
+
+/** Loads a set for editing. Edits made with `updateSet` save automatically. */
 export function useQuestionSet(id: string | undefined) {
+  const saverRef = useRef<SetAutosaver | null>(null);
   const [setData, setSetData] = useState<QuestionSet | null>(null);
   const [loading, setLoading] = useState(Boolean(id));
+  const [saveStatus, setSaveStatus] = useState<SaveStatus>('saved');
 
   useEffect(() => {
     let ignore = false;
+    let stopSaving = () => {};
 
     async function load() {
       if (!id) {
@@ -67,6 +91,17 @@ export function useQuestionSet(id: string | undefined) {
       setLoading(true);
       const nextSet = await getSet(id);
       if (ignore) return;
+      if (nextSet) {
+        const saver = new SetAutosaver(nextSet, saveSetChanges, setSaveStatus);
+        const stopSavingOnLeave = saveOnLeave(saver);
+        saverRef.current = saver;
+        stopSaving = () => {
+          saverRef.current = null;
+          // The last save may still be running, so the warning stays until it ends.
+          void saver.close().finally(stopSavingOnLeave);
+        };
+      }
+      setSaveStatus('saved');
       setSetData(nextSet);
       setLoading(false);
     }
@@ -75,13 +110,22 @@ export function useQuestionSet(id: string | undefined) {
 
     return () => {
       ignore = true;
+      stopSaving();
     };
   }, [id]);
 
+  const updateSet = useCallback((updater: (set: QuestionSet) => QuestionSet) => {
+    if (saverRef.current) setSetData(saverRef.current.update(updater));
+  }, []);
+
+  /** Saves now instead of waiting for the timer. Resolves to false if the save failed. */
+  const saveNow = useCallback(async () => saverRef.current?.flush() ?? true, []);
+
   return {
     setData,
-    setSetData,
+    updateSet,
     loading,
-    saveSet,
+    saveStatus,
+    saveNow,
   };
 }

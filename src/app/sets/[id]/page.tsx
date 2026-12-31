@@ -1,10 +1,8 @@
 'use client';
 
 import { useParams, useRouter } from 'next/navigation';
-import { useEffect, useState } from 'react';
 
 import { Button, PageShell, TextField } from '@/components/ui';
-import { useAuth } from '@/hooks/useAuth';
 import { useQuestionSet } from '@/hooks/useQuestionSets';
 import { LAST_TRUMPET, ROUND1_LABEL, ROUND2_LABEL } from '@/lib/constants';
 import {
@@ -14,9 +12,19 @@ import {
   withoutDisplayedClue,
   withoutDisplayedLastTrumpet,
 } from '@/lib/question-set';
+import type { SaveStatus } from '@/lib/set-autosaver';
 import type { QuestionSet, RoundId } from '@/lib/types';
 
-const SAVE_BANNER_MS = 4000;
+/** How long Back waits for a save before asking whether to leave without it. */
+const LEAVE_WAIT_MS = 5000;
+
+const SAVE_STATUS_TEXT: Record<SaveStatus, string> = {
+  saved: 'All changes saved',
+  unsaved: 'Unsaved changes',
+  saving: 'Saving…',
+  slow: 'Still saving. Check your connection.',
+  error: 'Couldn’t save. Retrying…',
+};
 
 function updateRoundField(
   setData: QuestionSet,
@@ -43,32 +51,13 @@ function updateRoundField(
 export default function SetEditorPage() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
-  const { user } = useAuth();
-  const { setData, setSetData, loading, saveSet } = useQuestionSet(params.id);
-  const [message, setMessage] = useState('');
-  const [savedAt, setSavedAt] = useState(0);
+  const { setData, updateSet, loading, saveStatus, saveNow } = useQuestionSet(params.id);
+  const saveProblem = saveStatus === 'slow' || saveStatus === 'error';
 
-  useEffect(() => {
-    if (!message) return;
-    const timer = window.setTimeout(() => setMessage(''), SAVE_BANNER_MS);
-    return () => window.clearTimeout(timer);
-  }, [message, savedAt]);
-
-  const updateSet = (updater: (setData: QuestionSet) => QuestionSet) => {
-    if (!setData) return;
-    setSetData(updater(setData));
-  };
-
-  const save = async () => {
-    if (!setData || !user) return;
-    const id = await saveSet({ ...setData, ownerId: user.uid });
-    setMessage(
-      setComplete(setData)
-        ? 'Saved.'
-        : 'Saved draft. Fill every clue and answer before hosting.',
-    );
-    setSavedAt(Date.now());
-    router.replace(`/sets/${id}`);
+  const goBack = async () => {
+    const timeout = new Promise<boolean>((resolve) => window.setTimeout(() => resolve(false), LEAVE_WAIT_MS));
+    const saved = await Promise.race([saveNow(), timeout]);
+    if (saved || window.confirm('Your latest changes have not been saved. Leave anyway?')) router.push('/sets');
   };
 
   return (
@@ -86,15 +75,17 @@ export default function SetEditorPage() {
               />
             </div>
             <div className="flex flex-wrap gap-2">
-              <Button onClick={() => void save()}>Save set</Button>
-              <Button variant="secondary" onClick={() => router.push('/sets')}>
+              <Button disabled={saveStatus === 'saved'} onClick={() => void saveNow()}>
+                Save now
+              </Button>
+              <Button variant="secondary" onClick={() => void goBack()}>
                 Back
               </Button>
             </div>
           </div>
           {setComplete(setData) ? null : (
             <p className="text-sm text-cream/70">
-              You can save a draft at any time. Hosting requires every category, clue, and answer.
+              Changes save automatically, so you can finish later. Hosting requires every category, clue, and answer.
             </p>
           )}
           {(setData.displayedKeys ?? []).length > 0 ? (
@@ -103,11 +94,12 @@ export default function SetEditorPage() {
               Editing a clue or answer clears its mark.
             </p>
           ) : null}
-          {message ? (
-            <p role="status" className="rounded-xl bg-green-900/50 p-3 text-green-100">
-              {message}
-            </p>
-          ) : null}
+          <p
+            role={saveProblem ? 'alert' : undefined}
+            className={`fixed bottom-4 right-4 z-10 rounded-xl px-4 py-2 text-sm font-bold shadow-lg ${saveProblem ? 'bg-red-900 text-red-100' : 'bg-navy-2 text-cream/80'}`}
+          >
+            {SAVE_STATUS_TEXT[saveStatus]}
+          </p>
           {(['round1', 'round2'] as const).map((round) => (
             <section key={round} className="rounded-2xl border border-cream/15 bg-white/5 p-4">
               <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
