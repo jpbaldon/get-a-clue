@@ -21,6 +21,11 @@ function isRefused(error: unknown): boolean {
   return isPermissionDenied(error) || (error instanceof FirebaseError && error.code === 'not-found');
 }
 
+/** Waits up to `ms` for a save. Resolves to false if it failed or is still running. */
+export function savedWithin(save: Promise<boolean>, ms: number): Promise<boolean> {
+  return Promise.race([save, new Promise<boolean>((resolve) => setTimeout(() => resolve(false), ms))]);
+}
+
 /**
  * Holds the set being edited and saves it as it changes. Only one save runs at a time.
  * It is not tied to a component, so a save can finish after the host has left the editor.
@@ -33,20 +38,23 @@ export class SetAutosaver {
   /** When the oldest edit that no save has picked up yet was made. */
   private waitingSince: number | null = null;
   private closed = false;
+  /** Changes on every close and reopen, so that reopening ends the retries of an earlier close. */
+  private session = 0;
+  private status: SaveStatus = 'saved';
   /** The last save was refused. Only an edit or a flush tries again, in case the host has signed back in. */
   private blocked = false;
 
   constructor(
     set: QuestionSet,
     private readonly write: (before: QuestionSet, after: QuestionSet) => Promise<void>,
-    private readonly onStatus: (status: SaveStatus) => void,
+    private onStatus: (status: SaveStatus) => void,
   ) {
     this.saved = set;
     this.current = set;
   }
 
-  get title(): string {
-    return this.current.title;
+  get set(): QuestionSet {
+    return this.current;
   }
 
   get hasUnsavedChanges(): boolean {
@@ -73,18 +81,29 @@ export class SetAutosaver {
 
   /**
    * Stops reporting status and makes a last save, retrying for about a minute unless it is refused.
-   * Resolves to false if it gave up.
+   * Resolves to false if it gave up, or to true if it saved or was reopened.
    */
   async close(): Promise<boolean> {
     this.closed = true;
+    const session = ++this.session;
     // If the running save fails, newer edits still need their own first try.
     if (this.inFlight) await this.inFlight;
 
     for (let retriesLeft = AUTOSAVE_CLOSE_RETRIES; ; retriesLeft--) {
       if (await this.flush()) return true;
+      if (session !== this.session) return true;
       if (this.blocked || retriesLeft === 0) return false;
       await new Promise((resolve) => setTimeout(resolve, AUTOSAVE_RETRY_MS));
     }
+  }
+
+  /** Carries on editing after `close`, and saves anything still unsaved. */
+  reopen(onStatus: (status: SaveStatus) => void): void {
+    this.closed = false;
+    this.session++;
+    this.onStatus = onStatus;
+    onStatus(this.status);
+    void this.flush();
   }
 
   private startSave(): Promise<boolean> {
@@ -130,6 +149,7 @@ export class SetAutosaver {
 
   private report(status: SaveStatus): void {
     // Once refused, the host keeps seeing why until a save works.
-    if (!this.closed) this.onStatus(this.blocked ? 'blocked' : status);
+    this.status = this.blocked ? 'blocked' : status;
+    if (!this.closed) this.onStatus(this.status);
   }
 }

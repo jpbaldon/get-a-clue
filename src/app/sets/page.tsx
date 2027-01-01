@@ -11,7 +11,12 @@ import { useQuestionSets } from '@/hooks/useQuestionSets';
 import { DEFAULT_MAX_PLAYERS, MAX_PLAYERS_TEAMS, MIN_PLAYERS } from '@/lib/constants';
 import { createGame } from '@/lib/game';
 import { displayedKeysInPlay, setComplete } from '@/lib/question-set';
+import { savedWithin } from '@/lib/set-autosaver';
 import { getSet } from '@/lib/sets-api';
+import { saveUnsavedSet } from '@/lib/unsaved-sets';
+
+/** How long Host waits for edits that are still being saved. */
+const HOST_WAIT_MS = 5000;
 
 export default function SetsPage() {
   const router = useRouter();
@@ -22,6 +27,9 @@ export default function SetsPage() {
 
   const host = async (setId: string) => {
     if (!user) return;
+    if (!(await savedWithin(saveUnsavedSet(setId), HOST_WAIT_MS))) {
+      throw new Error('Your latest changes to this set are not saved yet. Open the set to check them, then try again.');
+    }
     const setData = await getSet(setId);
     if (!setData) throw new Error('Set not found.');
     if (!setComplete(setData)) throw new Error('This set is incomplete. Fill every clue and answer first.');

@@ -2,10 +2,10 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { reportLostChanges } from '@/lib/lost-changes';
 import { SetAutosaver, type SaveStatus } from '@/lib/set-autosaver';
 import { createSampleSet, createSet, deleteSet, getSet, listSets, saveSetChanges } from '@/lib/sets-api';
 import type { QuestionSet } from '@/lib/types';
+import { finishSaving, forgetUnsavedSet, takeUnsavedSet } from '@/lib/unsaved-sets';
 
 export function useQuestionSets(ownerId: string | undefined) {
   const [sets, setSets] = useState<QuestionSet[]>([]);
@@ -47,6 +47,7 @@ export function useQuestionSets(ownerId: string | undefined) {
     },
     deleteSet: async (id: string) => {
       await deleteSet(id);
+      forgetUnsavedSet(id);
       await refresh();
     },
   };
@@ -90,22 +91,22 @@ export function useQuestionSet(id: string | undefined) {
       }
 
       setLoading(true);
-      const nextSet = await getSet(id);
+      setSaveStatus('saved');
+      // Edits from the last visit may still be unsaved, and then the database has older text.
+      const unsaved = takeUnsavedSet(id);
+      const nextSet = unsaved ? unsaved.set : await getSet(id);
       if (ignore) return;
       if (nextSet) {
-        const saver = new SetAutosaver(nextSet, saveSetChanges, setSaveStatus);
+        const saver = unsaved ?? new SetAutosaver(nextSet, saveSetChanges, setSaveStatus);
+        unsaved?.reopen(setSaveStatus);
         const stopSavingOnLeave = saveOnLeave(saver);
         saverRef.current = saver;
         stopSaving = () => {
           saverRef.current = null;
           // The last save may still be running or retrying, so the warning stays until it ends.
-          void saver.close().then((saved) => {
-            stopSavingOnLeave();
-            if (!saved) reportLostChanges(saver.title);
-          });
+          void finishSaving(saver).finally(stopSavingOnLeave);
         };
       }
-      setSaveStatus('saved');
       setSetData(nextSet);
       setLoading(false);
     }

@@ -16,7 +16,7 @@ import {
   withoutDisplayedClue,
   withoutDisplayedLastTrumpet,
 } from '@/lib/question-set';
-import type { SaveStatus } from '@/lib/set-autosaver';
+import { savedWithin, type SaveStatus } from '@/lib/set-autosaver';
 import type { CategoryCount, QuestionSet, RoundId } from '@/lib/types';
 
 /** How long Back waits for a save before asking whether to leave without it. */
@@ -74,8 +74,7 @@ export default function SetEditorPage() {
   const goBack = async () => {
     if (leaving) return;
     setLeaving(true);
-    const timeout = new Promise<boolean>((resolve) => window.setTimeout(() => resolve(false), LEAVE_WAIT_MS));
-    const saved = await Promise.race([saveNow(), timeout]);
+    const saved = await savedWithin(saveNow(), LEAVE_WAIT_MS);
     // The host may have left by another link while this waited.
     if (!mounted.current) return;
     if (saved || window.confirm('Your latest changes have not been saved. Leave anyway?')) router.push('/sets');
