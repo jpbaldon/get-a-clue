@@ -349,3 +349,14 @@ describe('keyboard shortcuts', () => {
     expect(judgeBuzz).not.toHaveBeenCalled();
   });
 });
+
+it('shows the host the Last Trumpet text that players get, not later edits to the saved set', () => {
+  const game = makeGame({ team1: 800 });
+  game.meta.phase = 'lastTrumpetWager';
+  const setData = completeSet();
+  setData.lastTrumpet = { category: 'Edited category', clue: 'Half-typed', answer: 'Edited answer' };
+  render(<HostControl code={CODE} hostId={HOST} game={game} setData={setData} />);
+  expect(screen.getByText(/Finale/)).toBeTruthy();
+  expect(screen.getByText('final clue')).toBeTruthy();
+  expect(screen.queryByText(/Edited|Half-typed/)).toBeNull();
+});

@@ -1,5 +1,5 @@
 import { LAST_TRUMPET } from '@/lib/constants';
-import { formatMoney } from '@/lib/game';
+import { formatMoney, lastTrumpetCategoryText, lastTrumpetClueText } from '@/lib/game';
 import type { GameState, LastTrumpetData, Team } from '@/lib/types';
 
 function Answer({ children }: { children: string }) {
@@ -13,6 +13,7 @@ function Answer({ children }: { children: string }) {
 
 interface LastTrumpetPanelProps {
   game: GameState;
+  /** From the saved set. Used only where the room has no copy of its own. */
   lastTrumpet: LastTrumpetData;
   /** The teams that are playing The Last Trumpet. */
   teams: [string, Team][];
@@ -46,9 +47,9 @@ export function LastTrumpetPanel({ game, lastTrumpet, teams }: LastTrumpetPanelP
     <section className="space-y-4 rounded-2xl border border-gold/30 bg-blue-950 p-4 lg:p-8">
       <div className="text-center">
         <p className="mb-2 font-bold uppercase text-gold">
-          {LAST_TRUMPET} · {lastTrumpet.category}
+          {LAST_TRUMPET} · {lastTrumpetCategoryText(game, lastTrumpet.category)}
         </p>
-        <h2 className="text-xl font-bold leading-snug lg:text-3xl">{lastTrumpet.clue}</h2>
+        <h2 className="text-xl font-bold leading-snug lg:text-3xl">{lastTrumpetClueText(game, lastTrumpet.clue)}</h2>
       </div>
       <Answer>{answer}</Answer>
       {phase === 'lastTrumpetWager' ? (
