@@ -9,15 +9,18 @@ import { CATEGORY_COUNT_OPTIONS, LAST_TRUMPET, ROUND1_LABEL, ROUND2_LABEL } from
 import {
   clueWasDisplayed,
   displayedKeysInPlay,
+  editClue,
+  editLastTrumpet,
   hasUnplayedClues,
   lastTrumpetWasDisplayed,
   setComplete,
   setInPlay,
   withoutDisplayedClue,
   withoutDisplayedLastTrumpet,
+  type TypedOverClues,
 } from '@/lib/question-set';
 import { savedWithin, type SaveStatus } from '@/lib/set-autosaver';
-import type { CategoryCount, QuestionSet, RoundId } from '@/lib/types';
+import type { CategoryCount } from '@/lib/types';
 
 /** How long Back waits for a save before asking whether to leave without it. */
 const LEAVE_WAIT_MS = 5000;
@@ -32,28 +35,6 @@ const SAVE_STATUS_TEXT: Record<SaveStatus, string> = {
     'Can’t save this set. It may have been deleted, or you may be signed out. Copy your work, then sign in again in another tab and click Save now.',
 };
 
-function updateRoundField(
-  setData: QuestionSet,
-  round: RoundId,
-  cat: number,
-  row: number,
-  field: 'text' | 'answer',
-  value: string,
-): QuestionSet {
-  return {
-    ...setData,
-    displayedKeys: withoutDisplayedClue(setData.displayedKeys, round, cat, row),
-    [round]: {
-      ...setData[round],
-      clues: setData[round].clues.map((category, catIndex) =>
-        category.map((clue, rowIndex) =>
-          catIndex === cat && rowIndex === row ? { ...clue, [field]: value } : clue,
-        ),
-      ),
-    },
-  };
-}
-
 export default function SetEditorPage() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
@@ -63,6 +44,7 @@ export default function SetEditorPage() {
 
   const [leaving, setLeaving] = useState(false);
   const mounted = useRef(false);
+  const typedOver = useRef<TypedOverClues>(new Map());
 
   useEffect(() => {
     mounted.current = true;
@@ -137,7 +119,7 @@ export default function SetEditorPage() {
           {displayedKeysInPlay(setData).length > 0 ? (
             <p className="text-sm text-gold">
               Gold “Shown” marks clues opened in a game. Replace those, or keep unmarked clues to reuse.
-              Editing a clue or answer clears its mark.
+              Editing a clue or answer clears its mark, and undoing the edit brings it back.
             </p>
           ) : null}
           <p
@@ -209,7 +191,7 @@ export default function SetEditorPage() {
                           value={clue.text}
                           onChange={(event) =>
                             updateSet((current) =>
-                              updateRoundField(current, round, cat, row, 'text', event.target.value),
+                              editClue(current, round, cat, row, { text: event.target.value }, typedOver.current),
                             )
                           }
                           placeholder="Clue"
@@ -219,7 +201,7 @@ export default function SetEditorPage() {
                           value={clue.answer}
                           onChange={(event) =>
                             updateSet((current) =>
-                              updateRoundField(current, round, cat, row, 'answer', event.target.value),
+                              editClue(current, round, cat, row, { answer: event.target.value }, typedOver.current),
                             )
                           }
                           placeholder="Answer"
@@ -254,22 +236,14 @@ export default function SetEditorPage() {
               <TextField
                 value={setData.lastTrumpet.category}
                 onChange={(event) =>
-                  updateSet((current) => ({
-                    ...current,
-                    displayedKeys: withoutDisplayedLastTrumpet(current.displayedKeys),
-                    lastTrumpet: { ...current.lastTrumpet, category: event.target.value },
-                  }))
+                  updateSet((current) => editLastTrumpet(current, { category: event.target.value }, typedOver.current))
                 }
                 placeholder="Category"
               />
               <textarea
                 value={setData.lastTrumpet.clue}
                 onChange={(event) =>
-                  updateSet((current) => ({
-                    ...current,
-                    displayedKeys: withoutDisplayedLastTrumpet(current.displayedKeys),
-                    lastTrumpet: { ...current.lastTrumpet, clue: event.target.value },
-                  }))
+                  updateSet((current) => editLastTrumpet(current, { clue: event.target.value }, typedOver.current))
                 }
                 placeholder="Clue"
                 className="h-28 rounded-lg border border-cream/20 bg-navy-2 p-2"
@@ -277,11 +251,7 @@ export default function SetEditorPage() {
               <textarea
                 value={setData.lastTrumpet.answer}
                 onChange={(event) =>
-                  updateSet((current) => ({
-                    ...current,
-                    displayedKeys: withoutDisplayedLastTrumpet(current.displayedKeys),
-                    lastTrumpet: { ...current.lastTrumpet, answer: event.target.value },
-                  }))
+                  updateSet((current) => editLastTrumpet(current, { answer: event.target.value }, typedOver.current))
                 }
                 placeholder="Answer"
                 className="h-24 rounded-lg border border-cream/20 bg-navy-2 p-2"

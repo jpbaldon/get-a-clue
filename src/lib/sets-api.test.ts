@@ -7,6 +7,8 @@ import { SAMPLE_SET } from './sample-set';
 import { createSampleSet, getSet, listSets, markSetCluesDisplayed, saveSetChanges } from './sets-api';
 import type { QuestionSet } from './types';
 
+const batch = vi.hoisted(() => ({ update: vi.fn(), commit: vi.fn() }));
+
 vi.mock('./firebase', () => ({ getFs: () => ({}) }));
 vi.mock('firebase/firestore', () => ({
   addDoc: vi.fn(),
@@ -20,6 +22,7 @@ vi.mock('firebase/firestore', () => ({
   query: vi.fn(),
   updateDoc: vi.fn(),
   where: vi.fn(),
+  writeBatch: () => batch,
 }));
 
 type DocSnapshot = Awaited<ReturnType<typeof getDoc>>;
@@ -29,6 +32,7 @@ const stored = (id: string, data: unknown) => ({ id, exists: () => true, data: (
 
 beforeEach(() => {
   vi.clearAllMocks();
+  batch.update.mockReturnValue(batch);
 });
 
 describe('question sets', () => {
@@ -113,6 +117,27 @@ describe('saving changes to a set', () => {
       { ...completeSet(), displayedKeys: ['round1:0:0', 'round1:0:1'] },
     );
     expect(written?.[1]).toEqual({ displayedKeys: { remove: ['round1:0:0'] }, updatedAt: expect.any(Number) });
+  });
+
+  it('puts a mark back when its edit was undone after a save, along with other changes', async () => {
+    const before = { ...completeSet(), displayedKeys: ['round1:0:0'] };
+    await writtenBy((set) => {
+      set.round2.clues[2][3].text = 'Original clue';
+      set.displayedKeys = ['round2:2:3'];
+    }, before);
+    expect(updateDoc).not.toHaveBeenCalled();
+    expect(batch.update.mock.calls).toEqual([
+      [
+        'questionSets/set1',
+        {
+          'round2.clues.2:3': { text: 'Original clue', answer: 'round2 answer 2:3', doublePortion: false },
+          displayedKeys: { remove: ['round1:0:0'] },
+          updatedAt: expect.any(Number),
+        },
+      ],
+      ['questionSets/set1', { displayedKeys: { union: ['round2:2:3'] } }],
+    ]);
+    expect(batch.commit).toHaveBeenCalledOnce();
   });
 
   it('saves the Last Trumpet by field', async () => {

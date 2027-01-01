@@ -10,6 +10,7 @@ import {
   query,
   updateDoc,
   where,
+  writeBatch,
 } from 'firebase/firestore';
 
 import { CATEGORY_COUNT_OPTIONS, LAST_TRUMPET_DISPLAYED_KEY, MAX_CATEGORY_COUNT, ROW_COUNT } from './constants';
@@ -177,10 +178,25 @@ export async function saveSetChanges(before: QuestionSet, after: QuestionSet): P
     clearedKeys.add(LAST_TRUMPET_DISPLAYED_KEY);
   });
 
-  if (clearedKeys.size > 0) changes.displayedKeys = arrayRemove(...clearedKeys);
-  if (Object.keys(changes).length === 0) return;
+  // Undoing an edit puts its mark back.
+  const restoredKeys = after.displayedKeys.filter((key) => !before.displayedKeys.includes(key));
+  restoredKeys.forEach((key) => clearedKeys.delete(key));
 
-  await updateDoc(doc(getFs(), COLLECTION, after.id), { ...changes, updatedAt: Date.now() });
+  if (clearedKeys.size > 0) changes.displayedKeys = arrayRemove(...clearedKeys);
+  if (Object.keys(changes).length === 0 && restoredKeys.length === 0) return;
+
+  const ref = doc(getFs(), COLLECTION, after.id);
+  const update = { ...changes, updatedAt: Date.now() };
+  if (restoredKeys.length === 0) {
+    await updateDoc(ref, update);
+    return;
+  }
+
+  // One update cannot both add to and remove from the same list.
+  await writeBatch(getFs())
+    .update(ref, update)
+    .update(ref, { displayedKeys: arrayUnion(...restoredKeys) })
+    .commit();
 }
 
 export async function deleteSet(id: string): Promise<void> {
