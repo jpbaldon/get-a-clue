@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+import { reportLostChanges } from '@/lib/lost-changes';
 import { SetAutosaver, type SaveStatus } from '@/lib/set-autosaver';
 import { createSampleSet, createSet, deleteSet, getSet, listSets, saveSetChanges } from '@/lib/sets-api';
 import type { QuestionSet } from '@/lib/types';
@@ -97,8 +98,11 @@ export function useQuestionSet(id: string | undefined) {
         saverRef.current = saver;
         stopSaving = () => {
           saverRef.current = null;
-          // The last save may still be running, so the warning stays until it ends.
-          void saver.close().finally(stopSavingOnLeave);
+          // The last save may still be running or retrying, so the warning stays until it ends.
+          void saver.close().then((saved) => {
+            stopSavingOnLeave();
+            if (!saved) reportLostChanges(saver.title);
+          });
         };
       }
       setSaveStatus('saved');

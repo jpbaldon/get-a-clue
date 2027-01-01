@@ -5,6 +5,8 @@ export const AUTOSAVE_IDLE_MS = 2000;
 /** While the host keeps typing, save at least this often. */
 export const AUTOSAVE_MAX_WAIT_MS = 15_000;
 export const AUTOSAVE_RETRY_MS = 10_000;
+/** How many times to retry a failing save after the host has left the editor. */
+export const AUTOSAVE_CLOSE_RETRIES = 6;
 /** Firestore waits instead of failing while offline, so a save this slow is reported to the host. */
 export const AUTOSAVE_SLOW_MS = 8000;
 
@@ -32,6 +34,10 @@ export class SetAutosaver {
     this.current = set;
   }
 
+  get title(): string {
+    return this.current.title;
+  }
+
   get hasUnsavedChanges(): boolean {
     return this.current !== this.saved;
   }
@@ -54,10 +60,17 @@ export class SetAutosaver {
     return (await this.startSave()) && this.flush();
   }
 
-  /** Makes a last save, without reporting its status or retrying it. */
-  close(): Promise<boolean> {
+  /** Stops reporting status and makes a last save, retrying for about a minute. Resolves to false if it gave up. */
+  async close(): Promise<boolean> {
     this.closed = true;
-    return this.flush();
+    // If the running save fails, newer edits still need their own first try.
+    if (this.inFlight) await this.inFlight;
+
+    for (let retriesLeft = AUTOSAVE_CLOSE_RETRIES; ; retriesLeft--) {
+      if (await this.flush()) return true;
+      if (retriesLeft === 0) return false;
+      await new Promise((resolve) => setTimeout(resolve, AUTOSAVE_RETRY_MS));
+    }
   }
 
   private startSave(): Promise<boolean> {

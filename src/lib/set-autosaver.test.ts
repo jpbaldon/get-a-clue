@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { completeSet } from '@/test/fixtures';
 
 import {
+  AUTOSAVE_CLOSE_RETRIES,
   AUTOSAVE_IDLE_MS,
   AUTOSAVE_MAX_WAIT_MS,
   AUTOSAVE_RETRY_MS,
@@ -100,11 +101,35 @@ it('reports a save that is taking too long', async () => {
   expect(onStatus).toHaveBeenLastCalledWith('saved');
 });
 
-it('saves when closed, without retrying', async () => {
+it('retries after closing, without reporting status', async () => {
+  write.mockRejectedValueOnce(new Error('offline'));
+  type('A');
+  const closed = saver.close();
+  await vi.advanceTimersByTimeAsync(AUTOSAVE_RETRY_MS);
+  expect(await closed).toBe(true);
+  expect(saves()).toEqual([['Test Set', 'A'], ['Test Set', 'A']]);
+  expect(onStatus).toHaveBeenLastCalledWith('unsaved');
+});
+
+it('gives up some time after closing if every save fails', async () => {
   write.mockRejectedValue(new Error('denied'));
   type('A');
-  expect(await saver.close()).toBe(false);
+  const closed = saver.close();
+  await vi.advanceTimersByTimeAsync(AUTOSAVE_RETRY_MS * AUTOSAVE_CLOSE_RETRIES);
+  expect(await closed).toBe(false);
+  expect(saver.hasUnsavedChanges).toBe(true);
   await vi.advanceTimersByTimeAsync(60_000);
-  expect(write).toHaveBeenCalledTimes(1);
-  expect(onStatus).toHaveBeenLastCalledWith('unsaved');
+  expect(write).toHaveBeenCalledTimes(1 + AUTOSAVE_CLOSE_RETRIES);
+});
+
+it('saves newer edits straight away when closed during a save that fails', async () => {
+  let fail = () => {};
+  write.mockImplementationOnce(() => new Promise((_, reject) => (fail = () => reject(new Error('offline')))));
+  type('A');
+  void saver.flush();
+  type('AB');
+  const closed = saver.close();
+  fail();
+  expect(await closed).toBe(true);
+  expect(saves()).toEqual([['Test Set', 'A'], ['Test Set', 'AB']]);
 });
