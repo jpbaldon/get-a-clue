@@ -608,6 +608,14 @@ describe('Double Portion', () => {
 });
 
 describe('The Last Trumpet', () => {
+  it('uses the text the room was created with, even if the saved set was edited since', async () => {
+    start(makeGame({ team1: 1000 }));
+    await startLastTrumpet(CODE, HOST, { category: 'Edited category', clue: 'Half-typed' });
+    expect(game().public.lastTrumpetCategory).toBe('Finale');
+    await lockLastTrumpetWagers(CODE, HOST, 'Half-typed');
+    expect(game().public.lastTrumpetClue).toBe('final clue');
+  });
+
   it('plays from wagers to the end, lowest score first', async () => {
     start(makeGame({ team1: 1000, team2: 400 }));
     await startLastTrumpet(CODE, HOST);

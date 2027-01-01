@@ -553,11 +553,13 @@ function emptyLastTrumpetSubmit(): LastTrumpetSubmit {
   return { wager: 0, answer: '', wagerBy: '', answerBy: '' };
 }
 
-function lastTrumpetClueText(game: GameState, fallback = ''): string {
+/** The room's copy, which matches its stored answer. The saved set may have been edited since the room was created. */
+export function lastTrumpetClueText(game: GameState, fallback = ''): string {
   return game.hostOnly?.clues?.lastTrumpet || fallback;
 }
 
-function lastTrumpetCategoryText(game: GameState, fallback = ''): string {
+/** The room's copy, for the same reason as `lastTrumpetClueText`. */
+export function lastTrumpetCategoryText(game: GameState, fallback = ''): string {
   return game.hostOnly?.lastTrumpetCategory || game.public.lastTrumpetCategory || fallback;
 }
 
@@ -1664,8 +1666,8 @@ export async function startLastTrumpet(
     if (!canStartLastTrumpet(game.meta.phase)) {
       throw new Error('The Last Trumpet cannot start from this screen.');
     }
-    const category = lastTrumpet?.category || lastTrumpetCategoryText(game);
-    const clue = lastTrumpet?.clue || lastTrumpetClueText(game);
+    const category = lastTrumpetCategoryText(game, lastTrumpet?.category);
+    const clue = lastTrumpetClueText(game, lastTrumpet?.clue);
     if (game.hostOnly) {
       game.hostOnly.lastTrumpetCategory = category;
       game.hostOnly.clues = { ...game.hostOnly.clues, lastTrumpet: clue };

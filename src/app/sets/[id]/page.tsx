@@ -1,79 +1,66 @@
 'use client';
 
 import { useParams, useRouter } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { Button, PageShell, TextField } from '@/components/ui';
-import { useAuth } from '@/hooks/useAuth';
 import { useQuestionSet } from '@/hooks/useQuestionSets';
 import { CATEGORY_COUNT_OPTIONS, LAST_TRUMPET, ROUND1_LABEL, ROUND2_LABEL } from '@/lib/constants';
 import {
   clueWasDisplayed,
   displayedKeysInPlay,
+  editClue,
+  editLastTrumpet,
   hasUnplayedClues,
   lastTrumpetWasDisplayed,
   setComplete,
   setInPlay,
   withoutDisplayedClue,
   withoutDisplayedLastTrumpet,
+  type TypedOverClues,
 } from '@/lib/question-set';
-import type { CategoryCount, QuestionSet, RoundId } from '@/lib/types';
+import { savedWithin, type SaveStatus } from '@/lib/set-autosaver';
+import type { CategoryCount } from '@/lib/types';
 
-const SAVE_BANNER_MS = 4000;
+/** How long Back waits for a save before asking whether to leave without it. */
+const LEAVE_WAIT_MS = 5000;
 
-function updateRoundField(
-  setData: QuestionSet,
-  round: RoundId,
-  cat: number,
-  row: number,
-  field: 'text' | 'answer',
-  value: string,
-): QuestionSet {
-  return {
-    ...setData,
-    displayedKeys: withoutDisplayedClue(setData.displayedKeys, round, cat, row),
-    [round]: {
-      ...setData[round],
-      clues: setData[round].clues.map((category, catIndex) =>
-        category.map((clue, rowIndex) =>
-          catIndex === cat && rowIndex === row ? { ...clue, [field]: value } : clue,
-        ),
-      ),
-    },
-  };
-}
+const SAVE_STATUS_TEXT: Record<SaveStatus, string> = {
+  saved: 'All changes saved',
+  unsaved: 'Unsaved changes',
+  saving: 'Saving…',
+  slow: 'Still saving. Check your connection.',
+  error: 'Couldn’t save. Retrying…',
+  blocked:
+    'Can’t save this set. It may have been deleted, or you may be signed out. Copy your work, then sign in again in another tab and click Save now.',
+};
 
 export default function SetEditorPage() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
-  const { user } = useAuth();
-  const { setData, setSetData, loading, saveSet } = useQuestionSet(params.id);
-  const [message, setMessage] = useState('');
-  const [savedAt, setSavedAt] = useState(0);
-
-  useEffect(() => {
-    if (!message) return;
-    const timer = window.setTimeout(() => setMessage(''), SAVE_BANNER_MS);
-    return () => window.clearTimeout(timer);
-  }, [message, savedAt]);
-
+  const { setData, updateSet, loading, saveStatus, saveNow } = useQuestionSet(params.id);
+  const saveProblem = saveStatus === 'slow' || saveStatus === 'error' || saveStatus === 'blocked';
   const played = setData ? setInPlay(setData) : null;
 
-  const updateSet = (updater: (setData: QuestionSet) => QuestionSet) => {
-    if (!setData) return;
-    setSetData(updater(setData));
-  };
+  const [leaving, setLeaving] = useState(false);
+  const mounted = useRef(false);
+  const typedOver = useRef<TypedOverClues>(new Map());
 
-  const save = async () => {
-    if (!setData || !user) return;
-    const id = await saveSet({ ...setData, ownerId: user.uid });
-    setMessage(
-      setComplete(setData)
-        ? 'Saved.'
-        : 'Saved draft. Fill every clue and answer before hosting.',
-    );
-    setSavedAt(Date.now());
-    router.replace(`/sets/${id}`);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+
+  const goBack = async () => {
+    if (leaving) return;
+    setLeaving(true);
+    const saved = await savedWithin(saveNow(), LEAVE_WAIT_MS);
+    // The host may have left by another link while this waited.
+    if (!mounted.current) return;
+    if (saved || window.confirm('Your latest changes have not been saved. Leave anyway?')) router.push('/sets');
+    else setLeaving(false);
   };
 
   return (
@@ -91,9 +78,11 @@ export default function SetEditorPage() {
               />
             </div>
             <div className="flex flex-wrap gap-2">
-              <Button onClick={() => void save()}>Save set</Button>
-              <Button variant="secondary" onClick={() => router.push('/sets')}>
-                Back
+              <Button disabled={saveStatus === 'saved'} onClick={() => void saveNow()}>
+                Save now
+              </Button>
+              <Button variant="secondary" disabled={leaving} onClick={() => void goBack()}>
+                {leaving ? 'Saving…' : 'Back'}
               </Button>
             </div>
           </div>
@@ -124,20 +113,21 @@ export default function SetEditorPage() {
           </div>
           {setComplete(setData) ? null : (
             <p className="text-sm text-cream/70">
-              You can save a draft at any time. Hosting requires every category, clue, and answer.
+              Changes save automatically, so you can finish later. Hosting requires every category, clue, and answer.
             </p>
           )}
           {displayedKeysInPlay(setData).length > 0 ? (
             <p className="text-sm text-gold">
               Gold “Shown” marks clues opened in a game. Replace those, or keep unmarked clues to reuse.
-              Editing a clue or answer clears its mark.
+              Editing a clue or answer clears its mark, and undoing the edit brings it back.
             </p>
           ) : null}
-          {message ? (
-            <p role="status" className="rounded-xl bg-green-900/50 p-3 text-green-100">
-              {message}
-            </p>
-          ) : null}
+          <p
+            role={saveProblem ? 'alert' : undefined}
+            className={`fixed bottom-4 right-4 z-10 max-w-sm rounded-xl px-4 py-2 text-sm font-bold shadow-lg ${saveProblem ? 'bg-red-900 text-red-100' : 'bg-navy-2 text-cream/80'}`}
+          >
+            {SAVE_STATUS_TEXT[saveStatus]}
+          </p>
           {(['round1', 'round2'] as const).map((round) => (
             <section key={round} className="rounded-2xl border border-cream/15 bg-white/5 p-4">
               <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
@@ -201,7 +191,7 @@ export default function SetEditorPage() {
                           value={clue.text}
                           onChange={(event) =>
                             updateSet((current) =>
-                              updateRoundField(current, round, cat, row, 'text', event.target.value),
+                              editClue(current, round, cat, row, { text: event.target.value }, typedOver.current),
                             )
                           }
                           placeholder="Clue"
@@ -211,7 +201,7 @@ export default function SetEditorPage() {
                           value={clue.answer}
                           onChange={(event) =>
                             updateSet((current) =>
-                              updateRoundField(current, round, cat, row, 'answer', event.target.value),
+                              editClue(current, round, cat, row, { answer: event.target.value }, typedOver.current),
                             )
                           }
                           placeholder="Answer"
@@ -246,22 +236,14 @@ export default function SetEditorPage() {
               <TextField
                 value={setData.lastTrumpet.category}
                 onChange={(event) =>
-                  updateSet((current) => ({
-                    ...current,
-                    displayedKeys: withoutDisplayedLastTrumpet(current.displayedKeys),
-                    lastTrumpet: { ...current.lastTrumpet, category: event.target.value },
-                  }))
+                  updateSet((current) => editLastTrumpet(current, { category: event.target.value }, typedOver.current))
                 }
                 placeholder="Category"
               />
               <textarea
                 value={setData.lastTrumpet.clue}
                 onChange={(event) =>
-                  updateSet((current) => ({
-                    ...current,
-                    displayedKeys: withoutDisplayedLastTrumpet(current.displayedKeys),
-                    lastTrumpet: { ...current.lastTrumpet, clue: event.target.value },
-                  }))
+                  updateSet((current) => editLastTrumpet(current, { clue: event.target.value }, typedOver.current))
                 }
                 placeholder="Clue"
                 className="h-28 rounded-lg border border-cream/20 bg-navy-2 p-2"
@@ -269,11 +251,7 @@ export default function SetEditorPage() {
               <textarea
                 value={setData.lastTrumpet.answer}
                 onChange={(event) =>
-                  updateSet((current) => ({
-                    ...current,
-                    displayedKeys: withoutDisplayedLastTrumpet(current.displayedKeys),
-                    lastTrumpet: { ...current.lastTrumpet, answer: event.target.value },
-                  }))
+                  updateSet((current) => editLastTrumpet(current, { answer: event.target.value }, typedOver.current))
                 }
                 placeholder="Answer"
                 className="h-24 rounded-lg border border-cream/20 bg-navy-2 p-2"

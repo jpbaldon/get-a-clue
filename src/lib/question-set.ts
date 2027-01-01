@@ -6,7 +6,7 @@ import {
   ROUND1_VALUES,
   ROUND2_VALUES,
 } from './constants';
-import { cellKey, type Clue, type QuestionSet, type RoundData, type RoundId } from './types';
+import { cellKey, type Clue, type LastTrumpetData, type QuestionSet, type RoundData, type RoundId } from './types';
 
 const emptyClue = (): Clue => ({
   text: '',
@@ -92,6 +92,58 @@ export function withoutDisplayedClue(
 
 export function withoutDisplayedLastTrumpet(displayedKeys: string[] | undefined): string[] {
   return (displayedKeys ?? []).filter((item) => item !== LAST_TRUMPET_DISPLAYED_KEY);
+}
+
+/** What each clue said before typing cleared its shown mark, by displayed key. Lasts as long as the editor is open. */
+export type TypedOverClues = Map<string, string>;
+
+/** Clears the shown mark of an edited clue, or puts it back if the clue again says what it did when shown. */
+function withShownMark(set: QuestionSet, key: string, before: string[], after: string[], typedOver: TypedOverClues): QuestionSet {
+  const displayedKeys = set.displayedKeys ?? [];
+  const content = JSON.stringify(after);
+  if (displayedKeys.includes(key)) {
+    const shownContent = JSON.stringify(before);
+    if (content === shownContent) return set;
+    typedOver.set(key, shownContent);
+    return { ...set, displayedKeys: displayedKeys.filter((item) => item !== key) };
+  }
+  if (typedOver.get(key) !== content) return set;
+  typedOver.delete(key);
+  return { ...set, displayedKeys: [...displayedKeys, key] };
+}
+
+export function editClue(
+  set: QuestionSet,
+  round: RoundId,
+  cat: number,
+  row: number,
+  changes: Partial<Pick<Clue, 'text' | 'answer'>>,
+  typedOver: TypedOverClues,
+): QuestionSet {
+  const before = set[round].clues[cat][row];
+  const after = { ...before, ...changes };
+  const clues = set[round].clues.map((category, catIndex) =>
+    category.map((clue, rowIndex) => (catIndex === cat && rowIndex === row ? after : clue)),
+  );
+  return withShownMark(
+    { ...set, [round]: { ...set[round], clues } },
+    cellKey(round, cat, row),
+    [before.text, before.answer],
+    [after.text, after.answer],
+    typedOver,
+  );
+}
+
+export function editLastTrumpet(set: QuestionSet, changes: Partial<LastTrumpetData>, typedOver: TypedOverClues): QuestionSet {
+  const before = set.lastTrumpet;
+  const after = { ...before, ...changes };
+  return withShownMark(
+    { ...set, lastTrumpet: after },
+    LAST_TRUMPET_DISPLAYED_KEY,
+    [before.category, before.clue, before.answer],
+    [after.category, after.clue, after.answer],
+    typedOver,
+  );
 }
 
 export function roundComplete(round: RoundData): boolean {

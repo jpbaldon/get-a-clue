@@ -5,6 +5,8 @@ import { completeSet } from '@/test/fixtures';
 import {
   clueWasDisplayed,
   displayedKeysInPlay,
+  editClue,
+  editLastTrumpet,
   hasUnplayedClues,
   lastTrumpetWasDisplayed,
   newQuestionSetDraft,
@@ -83,4 +85,47 @@ it('tracks and forgets displayed clues', () => {
   expect(withoutDisplayedClue(displayedKeys, 'round1', 0, 1)).toEqual(['round2:0:1', 'lastTrumpet']);
   expect(withoutDisplayedLastTrumpet(displayedKeys)).toEqual(['round1:0:1', 'round2:0:1']);
   expect(withoutDisplayedClue(undefined, 'round1', 0, 1)).toEqual([]);
+});
+
+describe('shown marks while typing', () => {
+  const shownSet = (): QuestionSet => ({ ...completeSet(), displayedKeys: ['round1:0:0', 'round1:1:2', 'lastTrumpet'] });
+
+  it('clear when a clue is edited, and come back only when the clue and answer are both undone', () => {
+    const typedOver = new Map<string, string>();
+    const original = shownSet();
+    const { text, answer } = original.round1.clues[1][2];
+    const edit = (set: QuestionSet, changes: { text?: string; answer?: string }) => editClue(set, 'round1', 1, 2, changes, typedOver);
+
+    let set = edit(original, { text: `${text}x` });
+    expect(set.round1.clues[1][2].text).toBe(`${text}x`);
+    expect(set.displayedKeys).toEqual(['round1:0:0', 'lastTrumpet']);
+    set = edit(set, { answer: 'Changed' });
+    set = edit(set, { text });
+    expect(clueWasDisplayed(set, 'round1', 1, 2)).toBe(false);
+    set = edit(set, { answer });
+    expect(clueWasDisplayed(set, 'round1', 1, 2)).toBe(true);
+    expect(set.round1).toEqual(original.round1);
+  });
+
+  it('stay cleared if the host cleared them on purpose, even after an undone edit', () => {
+    const typedOver = new Map<string, string>();
+    const original = shownSet();
+    const { text } = original.round1.clues[1][2];
+    const edit = (set: QuestionSet, next: string) => editClue(set, 'round1', 1, 2, { text: next }, typedOver);
+
+    let set = edit(edit(original, 'x'), text);
+    set = { ...set, displayedKeys: withoutDisplayedClue(set.displayedKeys, 'round1', 1, 2) };
+    set = edit(edit(set, 'x'), text);
+    expect(clueWasDisplayed(set, 'round1', 1, 2)).toBe(false);
+  });
+
+  it('work the same way for the Last Trumpet', () => {
+    const typedOver = new Map<string, string>();
+    const original = shownSet();
+    const edited = editLastTrumpet(original, { category: 'x' }, typedOver);
+    expect(lastTrumpetWasDisplayed(edited)).toBe(false);
+    const undone = editLastTrumpet(edited, { category: original.lastTrumpet.category }, typedOver);
+    expect(lastTrumpetWasDisplayed(undone)).toBe(true);
+    expect(undone.lastTrumpet).toEqual(original.lastTrumpet);
+  });
 });
