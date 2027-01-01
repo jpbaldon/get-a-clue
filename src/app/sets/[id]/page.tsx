@@ -28,6 +28,8 @@ const SAVE_STATUS_TEXT: Record<SaveStatus, string> = {
   saving: 'Saving…',
   slow: 'Still saving. Check your connection.',
   error: 'Couldn’t save. Retrying…',
+  blocked:
+    'Can’t save this set. It may have been deleted, or you may be signed out. Copy your work, then sign in again in another tab and click Save now.',
 };
 
 function updateRoundField(
@@ -56,7 +58,7 @@ export default function SetEditorPage() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
   const { setData, updateSet, loading, saveStatus, saveNow } = useQuestionSet(params.id);
-  const saveProblem = saveStatus === 'slow' || saveStatus === 'error';
+  const saveProblem = saveStatus === 'slow' || saveStatus === 'error' || saveStatus === 'blocked';
   const played = setData ? setInPlay(setData) : null;
 
   const [leaving, setLeaving] = useState(false);
@@ -141,7 +143,7 @@ export default function SetEditorPage() {
           ) : null}
           <p
             role={saveProblem ? 'alert' : undefined}
-            className={`fixed bottom-4 right-4 z-10 rounded-xl px-4 py-2 text-sm font-bold shadow-lg ${saveProblem ? 'bg-red-900 text-red-100' : 'bg-navy-2 text-cream/80'}`}
+            className={`fixed bottom-4 right-4 z-10 max-w-sm rounded-xl px-4 py-2 text-sm font-bold shadow-lg ${saveProblem ? 'bg-red-900 text-red-100' : 'bg-navy-2 text-cream/80'}`}
           >
             {SAVE_STATUS_TEXT[saveStatus]}
           </p>

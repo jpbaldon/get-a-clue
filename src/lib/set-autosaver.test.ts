@@ -1,3 +1,4 @@
+import { FirebaseError } from 'firebase/app';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import { completeSet } from '@/test/fixtures';
@@ -88,6 +89,33 @@ it('reports a failed save and retries the same changes', async () => {
   await vi.advanceTimersByTimeAsync(AUTOSAVE_RETRY_MS);
   expect(saves()).toEqual([['Test Set', 'A'], ['Test Set', 'A']]);
   expect(onStatus).toHaveBeenLastCalledWith('saved');
+});
+
+it.each(['permission-denied', 'not-found'])('stops retrying after %s, until the host edits or saves', async (code) => {
+  write.mockRejectedValue(new FirebaseError(code, 'refused'));
+  type('A');
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(write).toHaveBeenCalledTimes(1);
+  expect(onStatus).toHaveBeenLastCalledWith('blocked');
+
+  type('AB');
+  expect(onStatus).toHaveBeenLastCalledWith('blocked');
+  await vi.advanceTimersByTimeAsync(AUTOSAVE_IDLE_MS);
+  expect(write).toHaveBeenCalledTimes(2);
+  expect(onStatus).toHaveBeenLastCalledWith('blocked');
+
+  write.mockResolvedValue(undefined);
+  expect(await saver.flush()).toBe(true);
+  expect(saves().at(-1)).toEqual(['Test Set', 'AB']);
+  expect(onStatus).toHaveBeenLastCalledWith('saved');
+});
+
+it('gives up at once after closing if the save is refused', async () => {
+  write.mockRejectedValue(new FirebaseError('permission-denied', 'refused'));
+  type('A');
+  expect(await saver.close()).toBe(false);
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(write).toHaveBeenCalledTimes(1);
 });
 
 it('reports a save that is taking too long', async () => {

@@ -1,3 +1,6 @@
+import { FirebaseError } from 'firebase/app';
+
+import { isPermissionDenied } from './firebase';
 import type { QuestionSet } from './types';
 
 /** Save once the host has stopped typing for this long. */
@@ -10,7 +13,13 @@ export const AUTOSAVE_CLOSE_RETRIES = 6;
 /** Firestore waits instead of failing while offline, so a save this slow is reported to the host. */
 export const AUTOSAVE_SLOW_MS = 8000;
 
-export type SaveStatus = 'saved' | 'unsaved' | 'saving' | 'slow' | 'error';
+export type SaveStatus = 'saved' | 'unsaved' | 'saving' | 'slow' | 'error' | 'blocked';
+
+/** True if retrying cannot help: the set is gone, or the host is no longer signed in as its owner. */
+function isRefused(error: unknown): boolean {
+  // The security rules also report a deleted set as permission-denied.
+  return isPermissionDenied(error) || (error instanceof FirebaseError && error.code === 'not-found');
+}
 
 /**
  * Holds the set being edited and saves it as it changes. Only one save runs at a time.
@@ -24,6 +33,8 @@ export class SetAutosaver {
   /** When the oldest edit that no save has picked up yet was made. */
   private waitingSince: number | null = null;
   private closed = false;
+  /** The last save was refused. Only an edit or a flush tries again, in case the host has signed back in. */
+  private blocked = false;
 
   constructor(
     set: QuestionSet,
@@ -60,7 +71,10 @@ export class SetAutosaver {
     return (await this.startSave()) && this.flush();
   }
 
-  /** Stops reporting status and makes a last save, retrying for about a minute. Resolves to false if it gave up. */
+  /**
+   * Stops reporting status and makes a last save, retrying for about a minute unless it is refused.
+   * Resolves to false if it gave up.
+   */
   async close(): Promise<boolean> {
     this.closed = true;
     // If the running save fails, newer edits still need their own first try.
@@ -68,7 +82,7 @@ export class SetAutosaver {
 
     for (let retriesLeft = AUTOSAVE_CLOSE_RETRIES; ; retriesLeft--) {
       if (await this.flush()) return true;
-      if (retriesLeft === 0) return false;
+      if (this.blocked || retriesLeft === 0) return false;
       await new Promise((resolve) => setTimeout(resolve, AUTOSAVE_RETRY_MS));
     }
   }
@@ -89,11 +103,13 @@ export class SetAutosaver {
     try {
       await this.write(this.saved, snapshot);
       this.saved = snapshot;
+      this.blocked = false;
       this.report(this.hasUnsavedChanges ? 'unsaved' : 'saved');
       return true;
-    } catch {
+    } catch (error) {
+      this.blocked = isRefused(error);
       this.report('error');
-      if (!this.closed) this.schedule(AUTOSAVE_RETRY_MS);
+      if (!this.closed && !this.blocked) this.schedule(AUTOSAVE_RETRY_MS);
       return false;
     } finally {
       clearTimeout(slowTimer);
@@ -113,6 +129,7 @@ export class SetAutosaver {
   }
 
   private report(status: SaveStatus): void {
-    if (!this.closed) this.onStatus(status);
+    // Once refused, the host keeps seeing why until a save works.
+    if (!this.closed) this.onStatus(this.blocked ? 'blocked' : status);
   }
 }
